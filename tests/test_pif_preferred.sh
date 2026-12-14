@@ -96,13 +96,39 @@ set_cfg pif_preferred_product ""
 set_cfg pif_preferred_model ""
 set_cfg pif_blacklist ""
 pif_apply_preferred "Play Integrity Fork"
-assert_eq "apply preferred returns 1 when no target and no blacklist" "1" "$?"
+assert_eq "apply preferred random beta path needs network" "2" "$?"
 
 # When blacklist is set, pif_apply_preferred activates random canary selection
 set_cfg pif_blacklist "oriole_beta"
 check_network() { return 1; }
 pif_apply_preferred "Play Integrity Fork"
 assert_eq "apply preferred with blacklist activates random canary (needs net)" "2" "$?"
+
+# WORKAROUND: expired Pixel Canary -> Android 18 Beta prop
+bootstrap
+source_libs
+. "$REPO_ROOT/src/lib/pif_preferred.sh"
+PIF_DIR="$TEST_ROOT/pif"
+mkdir -p "$PIF_DIR"
+_beta_out="$TEST_ROOT/beta.prop"
+pif_apply_beta_prop "Pixel 9 Pro XL" "komodo_beta" "$_beta_out"
+assert_eq "beta workaround returns 0" "0" "$?"
+assert_eq "beta fingerprint" "google/komodo_beta/komodo:DEV/DP21.261120.006/17058340:user/release-keys" "$(pif_prop_get "$_beta_out" FINGERPRINT)"
+assert_eq "beta strong spoofProvider" "0" "$(pif_prop_get "$_beta_out" spoofProvider)"
+assert_eq "beta api" "34" "$(pif_prop_get "$_beta_out" DEVICE_INITIAL_SDK_INT)"
+grep -q '^# WORKAROUND:' "$_beta_out"
+assert_eq "beta workaround comment" "0" "$?"
+assert_eq "beta tricky patch" "boot=2026-11-05" "$(grep '^boot=' "$TRICKY_DIR/security_patch.txt")"
+_beta_out6="$TEST_ROOT/beta6.prop"
+pif_apply_beta_prop "Pixel 6a" "bluejay_beta" "$_beta_out6"
+assert_eq "pixel 6 maps to pixel 7" "Pixel 7" "$(pif_prop_get "$_beta_out6" MODEL)"
+assert_eq "pixel 6 product maps" "panther_beta" "$(pif_prop_get "$_beta_out6" PRODUCT)"
+printf '%s\n' 'name=Play Integrity Fork' > "$PIF_DIR/module.prop"
+set_cfg pif_preferred_devices "Pixel 9 Pro XL|komodo_beta"
+check_network() { return 0; }
+pif_apply_preferred "Play Integrity Fork"
+assert_eq "apply preferred Fork beta" "0" "$?"
+assert_eq "apply preferred wrote beta" "google/komodo_beta/komodo:DEV/DP21.261120.006/17058340:user/release-keys" "$(pif_prop_get "$PIF_DIR/custom.pif.prop" FINGERPRINT)"
 
 done_testing
 
