@@ -168,6 +168,65 @@ EOF
   return 1
 }
 
+# WORKAROUND: Pixel Canary ZP11.261016.008 is expired; use the Android 18 Beta build
+# DP21.261120.006 (incremental 17058340, security patch 2026-11-05). Remove when Canary is valid.
+pif_apply_beta_prop() {
+  _pab_model="$1" _pab_product="$2" _pab_dest="$3" _pab_name="$4"
+  [ -n "$_pab_model" ] && [ -n "$_pab_product" ] && [ -n "$_pab_dest" ] || return 1
+  # Android 18 Beta has no Pixel 6/6 Pro/6a images; use Pixel 7.
+  case "$_pab_product" in oriole_beta|raven_beta|bluejay_beta) _pab_model="Pixel 7" _pab_product="panther_beta";; esac
+  case "$_pab_product" in
+    panther_beta|cheetah_beta|lynx_beta|felix_beta|tangorpro_beta) _pab_api=33;;
+    tegu_beta) _pab_api=35;;
+    *) _pab_api=34;;
+  esac
+  _pab_dev="${_pab_product%_beta}" _pab_dir="${PIF_DIR}/autopif4"
+  _pab_fp="google/${_pab_product}/${_pab_dev}:DEV/DP21.261120.006/17058340:user/release-keys"
+  case "$_pab_name" in
+    *Fork*)
+      mkdir -p "$_pab_dir" || return 1
+      cat > "$_pab_dir/pif.beta.prop" <<EOF || return 1
+MANUFACTURER=Google
+MODEL=${_pab_model}
+FINGERPRINT=${_pab_fp}
+PRODUCT=${_pab_product}
+DEVICE=${_pab_dev}
+SECURITY_PATCH=2026-11-05
+DEVICE_INITIAL_SDK_INT=${_pab_api}
+EOF
+      (cd "$_pab_dir" && sh "${PIF_DIR}/migrate.sh" -i pif.beta.prop >/dev/null 2>&1 &&
+        sed -i '1i # WORKAROUND: Pixel Canary ZP11.261016.008 expired; Android 18 Beta DP21.261120.006.' custom.pif.prop &&
+        sed -i 's/^spoofProvider=.*/spoofProvider=0/' custom.pif.prop && cp custom.pif.prop "$_pab_dest") || {
+        unset _pab_model _pab_product _pab_dest _pab_name _pab_dev _pab_api _pab_dir _pab_fp
+        return 1
+      }
+      ;;
+    *)
+      cat > "$_pab_dest" <<EOF || return 1
+# WORKAROUND: Pixel Canary ZP11.261016.008 expired; Android 18 Beta DP21.261120.006.
+FINGERPRINT=${_pab_fp}
+MANUFACTURER=Google
+MODEL=${_pab_model}
+SECURITY_PATCH=2026-11-05
+DEVICE_INITIAL_SDK_INT=${_pab_api}
+spoofBuild=true
+spoofProps=true
+spoofProvider=false
+spoofSignature=false
+spoofVendingBuild=true
+spoofVendingSdk=false
+DEBUG=false
+EOF
+      ;;
+  esac
+  if [ -d "${TRICKY_DIR:-/data/adb/tricky_store}" ] && [ ! -d "${TEESIM_DIR:-/data/adb/teesim}" ] && [ ! -d /data/adb/omk ]; then
+    printf 'system=202611\nboot=2026-11-05\nvendor=2026-11-05\n' > "${SECURITY_PATCH_FILE:-${TRICKY_DIR:-/data/adb/tricky_store}/security_patch.txt}" 2>/dev/null || true
+  fi
+  [ -f "${PIF_DIR}/killpi.sh" ] && sh "${PIF_DIR}/killpi.sh" >/dev/null 2>&1 || true
+  unset _pab_model _pab_product _pab_dest _pab_name _pab_dev _pab_api _pab_dir _pab_fp
+  return 0
+}
+
 # $1 = model, $2 = product, $3 = dest, $4 = module name
 # returns 0 = applied, 1 = failure, 2 = network error
 pif_apply_device() {
@@ -198,8 +257,8 @@ pif_apply_device() {
       fi
       case "$_pad_name" in
         *Fork*)
-          _pad_dev="${_pad_product%_beta}"
-          if (cd "$PIF_DIR" && DEVICE="$_pad_dev" MODEL="$_pad_model" PRODUCT="$_pad_product" sh ./autopif4.sh >/dev/null 2>&1); then
+          # WORKAROUND: Pixel Canary ZP11.261016.008 is expired; prefer Android 18 Beta.
+          if pif_apply_beta_prop "$_pad_model" "$_pad_product" "$_pad_dest" "$_pad_name"; then
             _pif_model=$(pif_prop_get "$_pad_dest" MODEL)
             [ -n "$_pif_model" ] || _pif_model="$_pad_model"
             _pad_applied=1
@@ -213,7 +272,11 @@ pif_apply_device() {
           unset _pad_dev
           ;;
         *)
-          if pif_apply_github_prop "$_pad_product" "$_pad_dest"; then
+          # WORKAROUND: Pixel Canary ZP11.261016.008 is expired; prefer Android 18 Beta.
+          if pif_apply_beta_prop "$_pad_model" "$_pad_product" "$_pad_dest" "$_pad_name"; then
+            _pif_model=$(pif_prop_get "$_pad_dest" MODEL)
+            _pad_applied=1
+          elif pif_apply_github_prop "$_pad_product" "$_pad_dest"; then
             _pif_model=$(pif_prop_get "$_pad_dest" MODEL)
             _pad_applied=1
           else
@@ -250,11 +313,12 @@ pif_apply_preferred() {
     fi
   fi
 
-  # If no fixed target, check if blacklist is configured for random mode
   if [ -z "$_choice" ]; then
     _bl=$(cfg_get pif_blacklist '')
+    # WORKAROUND: Pixel Canary ZP11.261016.008 expired; always pick a device here.
+    [ -n "$_bl" ] || _bl=","
     if [ -n "$_bl" ]; then
-      log_i "PIF" "Blacklist configured, Specter selecting random Canary device..."
+      log_i "PIF" "Specter selecting random device..."
       _choice=$(pif_choose_random_canary "$_bl") || _choice=""
       if [ -z "$_choice" ]; then
         log_w "PIF" "Failed to select device from Canary pool"
