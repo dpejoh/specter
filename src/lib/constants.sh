@@ -14,7 +14,18 @@ FALLBACK_KEYBOXES="Yuri/8"
 : "${SPECTER_DIR:=/data/adb/specter}"
 : "${CONFIG_DIR:=$SPECTER_DIR/config}"
 : "${TRICKY_DIR:=/data/adb/tricky_store}"
-: "${PIF_DIR:=$MODULES_BASE/playintegrityfix}"
+# PIF module id: Fork renamed from playintegrityfix to playintegrityfork.
+# Prefer the Fork id when present, else the legacy id.
+pif_module_id() {
+  for _pmi in playintegrityfork playintegrityfix; do
+    if [ -f "$MODULES_BASE/$_pmi/module.prop" ] || [ -f "${MODULES_BASE}_update/$_pmi/module.prop" ]; then
+      printf '%s\n' "$_pmi"; unset _pmi; return 0
+    fi
+  done
+  unset _pmi
+  printf '%s\n' playintegrityfix
+}
+: "${PIF_DIR:=$MODULES_BASE/$(pif_module_id)}"
 : "${ZYNEXT_DIR:=$MODULES_BASE/zygisksu}"
 : "${TARGET_FILE:=$TRICKY_DIR/keybox.xml}"
 : "${BACKUP_FILE:=$SPECTER_DIR/backup/keybox.xml.bak}"
@@ -26,7 +37,7 @@ FALLBACK_KEYBOXES="Yuri/8"
 
 pif_prop_for_module() {
   case "$1" in
-    *Fork*) printf '%s\n' "${PIF_DIR:-/data/adb/modules/playintegrityfix}/custom.pif.prop" ;;
+    *Fork*) printf '%s\n' "${PIF_DIR:-$MODULES_BASE/$(pif_module_id)}/custom.pif.prop" ;;
     *) printf '%s\n' "/data/adb/pif.prop" ;;
   esac
 }

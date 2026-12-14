@@ -59,7 +59,7 @@ detect_root_solution() {
 }
 
 _pif_prop() {
-  module_detect "playintegrityfix"
+  module_detect "playintegrityfork" || module_detect "playintegrityfix"
 }
 
 _zygisk_variant() {

@@ -61,7 +61,7 @@ public final class SetupProbe {
         modules.put(keystoreModule(keystore));
         if ("none".equals(keystore.id)) warnings.put("No supported keystore backend detected");
 
-        File pifDir = new File(MODULES, "playintegrityfix");
+        File pifDir = pifDir();
         boolean pifPresent = new File(pifDir, "module.prop").isFile();
         if (pifPresent) {
             modules.put(pifModule(pifDir));
@@ -399,19 +399,24 @@ public final class SetupProbe {
         return "";
     }
 
+    private static File pifDir() {
+        File fork = new File(MODULES, "playintegrityfork");
+        return new File(fork, "module.prop").isFile() ? fork : new File(MODULES, "playintegrityfix");
+    }
+
     private static String[] pifPaths() {
         String own = "/data/adb/pif.prop";
-        File moduleProp = new File(MODULES + "/playintegrityfix/module.prop");
+        File moduleProp = new File(pifDir(), "module.prop");
         if (moduleProp.isFile() && propText(read(moduleProp), "name").contains("Fork")) {
-            own = MODULES + "/playintegrityfix/custom.pif.prop";
+            own = pifDir() + "/custom.pif.prop";
         }
         String[] legacy = {
                 "/data/adb/pif.prop",
-                MODULES + "/playintegrityfix/custom.pif.prop",
+                pifDir() + "/custom.pif.prop",
                 "/data/adb/pif.json",
-                MODULES + "/playintegrityfix/pif.json",
-                MODULES + "/playintegrityfix/autopif.json",
-                MODULES + "/playintegrityfix/custom.pif.json",
+                pifDir() + "/pif.json",
+                pifDir() + "/autopif.json",
+                pifDir() + "/custom.pif.json",
         };
         List<String> paths = new ArrayList<>();
         paths.add(own);
