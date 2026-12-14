@@ -3,14 +3,14 @@ import { readFileSync } from 'fs'
 import { resolve } from 'path'
 
 vi.mock('./modules.js', () => ({
-  isModuleInstalled: vi.fn(),
+  isAnyModuleInstalled: vi.fn(),
 }))
 
-import { isModuleInstalled } from './modules.js'
+import { isAnyModuleInstalled } from './modules.js'
 import { updatePlayIntegritySectionVisibility } from './pif-section.js'
 
 beforeEach(() => {
-  vi.mocked(isModuleInstalled).mockReset()
+  vi.mocked(isAnyModuleInstalled).mockReset()
   document.body.innerHTML = `
     <sp-settings-section id="pif-tools-section" hidden></sp-settings-section>
   `
@@ -18,19 +18,25 @@ beforeEach(() => {
 
 describe('updatePlayIntegritySectionVisibility', () => {
   it('shows the section when PIF is installed', async () => {
-    vi.mocked(isModuleInstalled).mockResolvedValue(true)
+    vi.mocked(isAnyModuleInstalled).mockResolvedValue(true)
     await expect(updatePlayIntegritySectionVisibility()).resolves.toBe(true)
     expect(document.getElementById('pif-tools-section')?.hidden).toBe(false)
   })
 
+  it('checks both the Fork and legacy module ids', async () => {
+    vi.mocked(isAnyModuleInstalled).mockResolvedValue(true)
+    await updatePlayIntegritySectionVisibility()
+    expect(isAnyModuleInstalled).toHaveBeenCalledWith(['playintegrityfork', 'playintegrityfix'])
+  })
+
   it('keeps the section hidden when PIF is absent', async () => {
-    vi.mocked(isModuleInstalled).mockResolvedValue(false)
+    vi.mocked(isAnyModuleInstalled).mockResolvedValue(false)
     await expect(updatePlayIntegritySectionVisibility()).resolves.toBe(false)
     expect(document.getElementById('pif-tools-section')?.hidden).toBe(true)
   })
 
   it('keeps the section hidden when detection fails', async () => {
-    vi.mocked(isModuleInstalled).mockRejectedValue(new Error('no-bridge'))
+    vi.mocked(isAnyModuleInstalled).mockRejectedValue(new Error('no-bridge'))
     await expect(updatePlayIntegritySectionVisibility()).resolves.toBe(false)
     expect(document.getElementById('pif-tools-section')?.hidden).toBe(true)
   })
