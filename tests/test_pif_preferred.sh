@@ -96,13 +96,47 @@ set_cfg pif_preferred_product ""
 set_cfg pif_preferred_model ""
 set_cfg pif_blacklist ""
 pif_apply_preferred "Play Integrity Fork"
-assert_eq "apply preferred returns 1 when no target and no blacklist" "1" "$?"
+assert_eq "apply preferred random beta path needs network" "2" "$?"
+pif_apply_preferred "Play Integrity Fix [INJECT]"
+assert_eq "inject random beta path needs network" "2" "$?"
 
 # When blacklist is set, pif_apply_preferred activates random canary selection
 set_cfg pif_blacklist "oriole_beta"
 check_network() { return 1; }
 pif_apply_preferred "Play Integrity Fork"
 assert_eq "apply preferred with blacklist activates random canary (needs net)" "2" "$?"
+
+# WORKAROUND: expired Canary -> Android 18 Beta prop
+bootstrap
+source_libs
+. "$REPO_ROOT/src/lib/pif_preferred.sh"
+PIF_DIR="$TEST_ROOT/pif"
+mkdir -p "$PIF_DIR"
+cat > "$PIF_DIR/migrate.sh" <<'MIG'
+#!/bin/sh
+[ "$1" = "-i" ] && _in="$2" || _in=pif.prop
+cp "$_in" custom.pif.prop
+echo 'spoofProvider=1' >> custom.pif.prop
+MIG
+_beta="$TEST_ROOT/beta.prop"
+pif_apply_beta_prop "Pixel 9 Pro XL" "komodo_beta" "$_beta" "Play Integrity Fork"
+assert_eq "beta workaround" "0" "$?"
+assert_eq "beta fingerprint" "google/komodo_beta/komodo:DEV/DP21.261120.006/17058340:user/release-keys" "$(pif_prop_get "$_beta" FINGERPRINT)"
+assert_eq "beta strong spoofProvider" "0" "$(pif_prop_get "$_beta" spoofProvider)"
+assert_eq "beta workaround comment" "# WORKAROUND: Pixel Canary ZP11.261016.008 expired; Android 18 Beta DP21.261120.006." "$(head -1 "$_beta")"
+_beta6="$TEST_ROOT/beta6.prop"
+pif_apply_beta_prop "Pixel 6a" "bluejay_beta" "$_beta6" "Play Integrity Fork"
+assert_eq "pixel 6 maps to pixel 7" "Pixel 7" "$(pif_prop_get "$_beta6" MODEL)"
+_inject="$TEST_ROOT/inject.prop"
+pif_apply_beta_prop "Pixel 9 Pro XL" "komodo_beta" "$_inject" "Play Integrity Fix [INJECT]"
+assert_eq "inject beta workaround" "0" "$?"
+assert_eq "inject beta fingerprint" "google/komodo_beta/komodo:DEV/DP21.261120.006/17058340:user/release-keys" "$(pif_prop_get "$_inject" FINGERPRINT)"
+assert_eq "inject strong spoofProvider" "false" "$(pif_prop_get "$_inject" spoofProvider)"
+printf '%s\n' 'name=Play Integrity Fork' > "$PIF_DIR/module.prop"
+set_cfg pif_preferred_devices "Pixel 9 Pro XL|komodo_beta"
+check_network() { return 0; }
+pif_apply_preferred "Play Integrity Fork"
+assert_eq "fork beta applied" "google/komodo_beta/komodo:DEV/DP21.261120.006/17058340:user/release-keys" "$(pif_prop_get "$PIF_DIR/custom.pif.prop" FINGERPRINT)"
 
 done_testing
 
