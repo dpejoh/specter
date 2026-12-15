@@ -512,6 +512,7 @@
   "keybox_info_not_installed_desc": "安装 Keybox 以启用密钥证明。",
   "keybox_info_revoked_google": "已被 Google 吊销",
   "keybox_info_suspended_google": "已被 Google 暂停",
+  "keybox_info_aosp": "AOSP keybox",
   "keybox_info_private": "私有",
   "keybox_info_rkp": "RKP",
   "keybox_info_normal": "正常",

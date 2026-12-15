@@ -35,7 +35,7 @@ _info=""
 [ -f "$INFO_PATH" ] && _info=$(tr -d '\n\r' < "$INFO_PATH" 2>/dev/null || true)
 
 _needs_replace=0
-if printf '%s' "$_info" | grep -qE '"revoked"[[:space:]]*:[[:space:]]*true|"expired"[[:space:]]*:[[:space:]]*true'; then
+if printf '%s' "$_info" | grep -qE '"revoked"[[:space:]]*:[[:space:]]*true|"expired"[[:space:]]*:[[:space:]]*true|"aosp"[[:space:]]*:[[:space:]]*true'; then
   _needs_replace=1
 fi
 
@@ -64,7 +64,7 @@ fi
 ensure_dir "$SPECTER_DIR/cache"
 printf '%s' "$_now" > "$GUARD" 2>/dev/null || true
 
-log_w "KEYBOX_WATCH" "Revoked/expired keybox detected; attempting automatic replacement"
+log_w "KEYBOX_WATCH" "Revoked/expired/AOSP keybox detected; attempting automatic replacement"
 if sh "$KEYBOX_SCRIPT" >>"$WATCH_LOG" 2>&1; then
   log_i "KEYBOX_WATCH" "Replacement installed"
 else

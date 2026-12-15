@@ -23,6 +23,11 @@ cat > "$TEST_ROOT/fake_info_healthy.sh" <<'EOF'
 printf '%s' '{"installed":true,"revoked":false,"expired":false}' > "$SPECTER_KEYBOX_INFO"
 EOF
 
+cat > "$TEST_ROOT/fake_info_aosp.sh" <<'EOF'
+#!/bin/sh
+printf '%s' '{"installed":true,"aosp":true,"revoked":false,"expired":false,"cert_validity":"valid"}' > "$SPECTER_KEYBOX_INFO"
+EOF
+
 export SPECTER_KEYBOX_INFO="$TEST_ROOT/keybox_info.json"
 export SPECTER_KEYBOX_INFO_SCRIPT="$TEST_ROOT/fake_info.sh"
 export SPECTER_KEYBOX_SCRIPT="$TEST_ROOT/fake_keybox.sh"
@@ -48,6 +53,15 @@ export SPECTER_KEYBOX_INFO_SCRIPT="$TEST_ROOT/fake_info_healthy.sh"
 _out=$(run_feature keybox_watch.sh 2>&1)
 assert_not_contains "healthy: no replacement" "$_out" "attempting automatic replacement"
 assert_file_not_exists "healthy: guard not written" "$SPECTER_DIR/cache/keybox_watch_last_replace"
+export SPECTER_KEYBOX_INFO_SCRIPT="$TEST_ROOT/fake_info.sh"
+
+# AOSP default keybox: healthy certs are not enough, replace it.
+rm -f "$SPECTER_DIR/replaced" "$SPECTER_DIR/cache/keybox_watch_last_replace"
+export SPECTER_KEYBOX_INFO_SCRIPT="$TEST_ROOT/fake_info_aosp.sh"
+_out_aosp=$(run_feature keybox_watch.sh 2>&1)
+assert_contains "aosp: replacement attempted" "$_out_aosp" "attempting automatic replacement"
+assert_file_exists "aosp: marker written" "$SPECTER_DIR/replaced"
+assert_contains "aosp: snapshot refreshed" "$(cat "$SPECTER_KEYBOX_INFO")" '"revoked":false'
 export SPECTER_KEYBOX_INFO_SCRIPT="$TEST_ROOT/fake_info.sh"
 
 # Revoked, Auto Keybox off: only a warning.

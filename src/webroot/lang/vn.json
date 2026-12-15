@@ -512,6 +512,7 @@
   "keybox_info_not_installed_desc": "Cài đặt một keybox để kích hoạt chứng thực (attestation).",
   "keybox_info_revoked_google": "Bị Google thu hồi",
   "keybox_info_suspended_google": "Bị Google tạm ngưng",
+  "keybox_info_aosp": "AOSP keybox",
   "keybox_info_private": "Riêng tư",
   "keybox_info_rkp": "RKP",
   "keybox_info_normal": "Bình thường",

@@ -25,6 +25,7 @@ function statusOf(data: KeyboxInfoJson): { label: string; tone: InfoTone } {
       tone: 'error',
     };
   }
+  if (data.aosp) return { label: t('keybox_info_aosp', 'AOSP keybox'), tone: 'warning' };
   if (data.cert_validity === 'not_yet_valid') return { label: t('keybox_info_not_yet_valid', 'Not yet valid'), tone: 'error' };
   if (data.expired) return { label: t('custom_kb_expired', 'Expired'), tone: 'error' };
   if (data.softbanned) {
@@ -143,7 +144,7 @@ function buildPage(host: HTMLElement, data: KeyboxInfoJson | null): void {
   }
   appendInfoSection(host, t('keybox_info_keybox_section', 'Keybox'), keyboxRows);
 
-  if (data.revoked || data.expired || data.softbanned) {
+  if (data.revoked || data.expired || data.softbanned || data.aosp) {
     host.insertAdjacentHTML('beforeend', installAction());
   }
 }

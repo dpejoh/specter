@@ -27,6 +27,7 @@ refresh_module_description() {
     _kb_info=$(head -c 512 "$MODDIR/webroot/json/keybox_info.json" 2>/dev/null || echo "")
     _kb_src=$(echo "$_kb_info" | grep -o '"source": *"[^"]*"' | cut -d'"' -f4) || true
     _kb_ver=$(echo "$_kb_info" | grep -o '"text": *"[^"]*"' | cut -d'"' -f4) || true
+    _kb_aosp=$(echo "$_kb_info" | grep -o '"aosp": *true') || true
     _kb_rev=$(echo "$_kb_info" | grep -o '"revoked": *true') || true
     _kb_soft=$(echo "$_kb_info" | grep -o '"softbanned": *true') || true
     _kb_exp=$(echo "$_kb_info" | grep -o '"expired": *true') || true
@@ -39,7 +40,7 @@ refresh_module_description() {
     _apps=$(ksm_read_targets 2>/dev/null | sort -u | wc -l)
     _patch=$(ksm_get_security_patch 2>/dev/null) || _patch=""
     if [ "$KSM_FORMAT" = "json" ] && [ "${_apps:-0}" -eq 0 ]; then
-      unset _problems _cf _new_desc _escaped _kb_info _kb_src _kb_ver _kb_rev _kb_soft _kb_exp _apps _patch _title _ksud
+      unset _problems _cf _new_desc _escaped _kb_info _kb_src _kb_ver _kb_aosp _kb_rev _kb_soft _kb_exp _apps _patch _title _ksud
       return 0
     fi
     [ -z "$_patch" ] && _patch="-"
@@ -52,6 +53,8 @@ refresh_module_description() {
       fi
       if [ -n "$_kb_rev" ]; then
         _new_desc="🔑 $_title · ❌ | $_apps apps | 🛡️ $_patch"
+      elif [ -n "$_kb_aosp" ]; then
+        _new_desc="🔑 $_title · ❌ AOSP | $_apps apps | 🛡️ $_patch"
       elif [ "$_kb_validity" = "not_yet_valid" ]; then
         _new_desc="🔑 $_title · ❌ not yet valid | $_apps apps | 🛡️ $_patch"
       elif [ -n "$_kb_exp" ] || [ "$_kb_validity" = "expired" ]; then
@@ -79,5 +82,5 @@ refresh_module_description() {
     "$_ksud" module config set override.description "$_new_desc" 2>/dev/null || true
   done
 
-  unset _problems _cf _new_desc _escaped _kb_info _kb_src _kb_ver _kb_rev _kb_soft _apps _patch _title _ksud
+  unset _problems _cf _new_desc _escaped _kb_info _kb_src _kb_ver _kb_aosp _kb_rev _kb_soft _apps _patch _title _ksud
 }

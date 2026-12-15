@@ -99,6 +99,22 @@ keybox_cert_validity() {
   )
 }
 
+# True when FILE is the standard AOSP software-attestation keybox shipped as
+# the default template by keystore backends (Tricky Store, TEESimulator,
+# OhMyKeymint). Its certificates are valid and unrevoked, but it is not a
+# usable hardware keybox. Match the fixed AOSP key material after stripping
+# whitespace so reformatted copies are still detected.
+keybox_is_aosp() {
+  _kia_file="$1"
+  [ -f "$_kia_file" ] || { unset _kia_file; return 1; }
+  if tr -d '[:space:]' < "$_kia_file" 2>/dev/null | grep -F 'MHcCAQEEICHghkMqFRmEWc82OlD8FMnarfk19SfC39ceTW28QuVEoAoGCCqGSM49' >/dev/null; then
+    unset _kia_file
+    return 0
+  fi
+  unset _kia_file
+  return 1
+}
+
 decode_keybox_blob() {
   _dkb_in="$1" _dkb_out="$2"
   _dkb_tmp_dir="${SPECTER_DIR:-/data/adb/specter}/tmp"

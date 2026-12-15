@@ -512,6 +512,7 @@
   "keybox_info_not_installed_desc": "قم بتثبيت Keybox لتمكين إثبات المصادقة.",
   "keybox_info_revoked_google": "ملغى من Google",
   "keybox_info_suspended_google": "معلق من Google",
+  "keybox_info_aosp": "AOSP keybox",
   "keybox_info_private": "خاص",
   "keybox_info_rkp": "RKP",
   "keybox_info_normal": "عادي",

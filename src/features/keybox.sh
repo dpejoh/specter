@@ -83,9 +83,11 @@ if [ "$_if_needed" = "1" ]; then
   [ -f "$_ki_info" ] && _ki_json=$(tr -d '\n' < "$_ki_info" 2>/dev/null || true)
   if [ -f "$KSM_KEYBOX" ] && [ -f "$_ki_info" ] && [ "$_ki_info" -nt "$KSM_KEYBOX" ] &&
      grep -q '"installed": true' "$_ki_info" &&
+     ! grep -Eq '"aosp"[[:space:]]*:[[:space:]]*true' "$_ki_info" &&
      ! grep -q '"revoked": true' "$_ki_info" &&
      ! grep -q '"softbanned": true' "$_ki_info" &&
      ! grep -q '"expired": true' "$_ki_info" &&
+     ! keybox_is_aosp "$KSM_KEYBOX" &&
      [ "$(keybox_cert_validity "$KSM_KEYBOX")" = "valid" ] &&
      ! keybox_rkp_expired "$_ki_json"; then
     log_i "KEYBOX" "Current keybox is healthy, skipping refresh"

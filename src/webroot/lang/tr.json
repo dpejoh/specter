@@ -512,6 +512,7 @@
   "keybox_info_not_installed_desc": "Kanıtlamayı etkinleştirmek için bir keybox yükleyin.",
   "keybox_info_revoked_google": "Google tarafından iptal edildi",
   "keybox_info_suspended_google": "Google tarafından askıya alındı",
+  "keybox_info_aosp": "AOSP keybox",
   "keybox_info_private": "Özel",
   "keybox_info_rkp": "RKP",
   "keybox_info_normal": "Normal",

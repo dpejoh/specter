@@ -512,6 +512,7 @@
   "keybox_info_not_installed_desc": "Установите keybox для включения аттестации.",
   "keybox_info_revoked_google": "Отозван Google",
   "keybox_info_suspended_google": "Приостановлен Google",
+  "keybox_info_aosp": "AOSP keybox",
   "keybox_info_private": "Приватный",
   "keybox_info_rkp": "RKP",
   "keybox_info_normal": "Обычный",

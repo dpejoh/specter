@@ -512,6 +512,7 @@
   "keybox_info_not_installed_desc": "Pasang keybox untuk mengaktifkan pengesahan (attestation).",
   "keybox_info_revoked_google": "Dicabut oleh Google",
   "keybox_info_suspended_google": "Ditangguhkan oleh Google",
+  "keybox_info_aosp": "AOSP keybox",
   "keybox_info_private": "Privat",
   "keybox_info_rkp": "RKP",
   "keybox_info_normal": "Normal",

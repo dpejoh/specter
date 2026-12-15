@@ -109,6 +109,14 @@ check_google_revocation ff
 assert_eq "crl: unlisted serial is not revoked" "1" "$?"
 assert_eq "crl cache: one download" "1" "$(grep -c x "$_dl_count")"
 
+# --- keybox_is_aosp: detects the bundled AOSP software-attestation keybox ---
+printf '%s\n' '<AndroidAttestation><Keybox DeviceID="sw"><Key algorithm="ecdsa"><PrivateKey format="pem">-----BEGIN EC PRIVATE KEY-----' 'MHcCAQEEICHghkMqFRmEWc82OlD8FMnarfk19SfC39ceTW28QuVEoAoGCCqGSM49' '-----END EC PRIVATE KEY-----</PrivateKey></Key></Keybox></AndroidAttestation>' > "$TEST_ROOT/aosp.xml"
+keybox_is_aosp "$TEST_ROOT/aosp.xml"
+assert_eq "is_aosp: standard AOSP keybox" "0" "$?"
+printf '%s\n' '<AndroidAttestation><Keybox DeviceID="sw"><Key algorithm="ecdsa"></Key></Keybox></AndroidAttestation>' > "$TEST_ROOT/not_aosp.xml"
+keybox_is_aosp "$TEST_ROOT/not_aosp.xml"
+assert_eq "is_aosp: DeviceID alone is not enough" "1" "$?"
+
 # --- keybox.sh --if-needed skips a healthy installed keybox ---
 bootstrap
 source_libs
@@ -125,6 +133,17 @@ _out=$(run_feature keybox.sh --if-needed)
 assert_contains "if-needed: healthy keybox skipped" "$_out" "Current keybox is healthy, skipping refresh"
 _out_info=$(run_feature keybox_info.sh --if-needed)
 assert_contains "if-needed: current info skipped" "$_out_info" "Keybox info is current, skipping refresh"
+
+# An AOSP default keybox must never be treated as healthy, even with fresh info.
+printf '#!/bin/sh\nexit 1\n' > "$BIN_DIR/curl"; chmod +x "$BIN_DIR/curl"
+printf '#!/bin/sh\nexit 1\n' > "$BIN_DIR/ping"; chmod +x "$BIN_DIR/ping"
+printf '\n%s\n' 'MHcCAQEEICHghkMqFRmEWc82OlD8FMnarfk19SfC39ceTW28QuVEoAoGCCqGSM49' >> "$KSM_KEYBOX"
+sleep 1
+touch "$_ki_info"
+_out_aosp=$(run_feature keybox.sh --if-needed)
+assert_not_contains "if-needed: AOSP keybox not skipped" "$_out_aosp" "Current keybox is healthy, skipping refresh"
+_out_info_aosp=$(run_feature keybox_info.sh --if-needed)
+assert_not_contains "if-needed: AOSP info refreshed" "$_out_info_aosp" "Keybox info is current, skipping refresh"
 unset SPECTER_KEYBOX_INFO
 
 # --- expired RKP info must not be treated as healthy ---

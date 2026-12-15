@@ -512,6 +512,7 @@
   "keybox_info_not_installed_desc": "Telepítsen egy keyboxot a tanúsítás engedélyezéséhez.",
   "keybox_info_revoked_google": "Google által visszavonva",
   "keybox_info_suspended_google": "Google által felfüggesztve",
+  "keybox_info_aosp": "AOSP keybox",
   "keybox_info_private": "Privát",
   "keybox_info_rkp": "RKP",
   "keybox_info_normal": "Normál",

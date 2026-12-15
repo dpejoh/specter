@@ -517,6 +517,7 @@
   "keybox_info_not_installed_desc": "Install a keybox to enable attestation.",
   "keybox_info_revoked_google": "Revoked by Google",
   "keybox_info_suspended_google": "Suspended by Google",
+  "keybox_info_aosp": "AOSP keybox",
   "keybox_info_private": "Private",
   "keybox_info_rkp": "RKP",
   "keybox_info_normal": "Normal",

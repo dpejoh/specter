@@ -512,6 +512,7 @@
   "keybox_info_not_installed_desc": "Instala una keybox para habilitar la atestación.",
   "keybox_info_revoked_google": "Revocado por Google",
   "keybox_info_suspended_google": "Suspendido por Google",
+  "keybox_info_aosp": "AOSP keybox",
   "keybox_info_private": "Privado",
   "keybox_info_rkp": "RKP",
   "keybox_info_normal": "Normal",
