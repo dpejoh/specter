@@ -34,6 +34,9 @@ export SPECTER_KEYBOX_INFO_SCRIPT="$TEST_ROOT/fake_info_fail.sh"
 _out=$(run_feature keybox_watch.sh 2>&1)
 assert_contains "refresh failure: warns" "$_out" "refresh failed"
 assert_file_not_exists "refresh failure: no replacement" "$SPECTER_DIR/replaced"
+printf '#!/bin/sh\necho "refresh boom" >&2\nexit 1\n' > "$TEST_ROOT/fake_info_fail.sh"
+run_feature keybox_watch.sh >/dev/null 2>&1 || true
+assert_contains "refresh failure: output kept in watch log" "$(cat "$SPECTER_DIR/log/keybox_watch.log")" "refresh boom"
 rm -f "$SPECTER_KEYBOX_INFO"
 printf '#!/bin/sh\nexit 0\n' > "$TEST_ROOT/fake_info_missing.sh"
 export SPECTER_KEYBOX_INFO_SCRIPT="$TEST_ROOT/fake_info_missing.sh"
