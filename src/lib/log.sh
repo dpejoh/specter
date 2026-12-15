@@ -1,6 +1,9 @@
 # shellcheck shell=sh
 
-_log_emit() { printf '%s\n' "$1" >&"${SPECTER_LOG_FD:-1}"; }
+# Logging must never fail the caller: under `set -e` a failed write would abort the script.
+# BusyBox ash's printf builtin returns 1 when stdout is /dev/null, so `sh feature.sh >/dev/null`
+# used to die at the first log line.
+_log_emit() { printf '%s\n' "$1" >&"${SPECTER_LOG_FD:-1}" || :; }
 
 log_d() { [ "${SPECTER_LOG_LEVEL:-info}" = "debug" ] || return 0; _log_emit "$(printf '[%s] [D] [%s] %s' "$(date '+%T')" "$1" "$2")"; }
 
@@ -24,9 +27,9 @@ log_w() {
 
 log_e() {
   if [ "${SPECTER_LOG_LEVEL:-info}" = "debug" ]; then
-    printf '[%s] [E] [%s] %s\n' "$(date '+%T')" "$1" "$2" >&2
+    printf '[%s] [E] [%s] %s\n' "$(date '+%T')" "$1" "$2" >&2 || :
   else
-    echo "Error: $2" >&2
+    echo "Error: $2" >&2 || :
   fi
 }
 
@@ -34,9 +37,9 @@ log() { [ $# -eq 2 ] && log_i "$1" "$2"; }
 
 die() {
   if [ "${SPECTER_LOG_LEVEL:-info}" = "debug" ]; then
-    log_e "FATAL" "$1"; printf '[%s] [F] [FATAL] %s\n' "$(date '+%T')" "$1" >&2
+    log_e "FATAL" "$1"; printf '[%s] [F] [FATAL] %s\n' "$(date '+%T')" "$1" >&2 || :
   else
-    echo "Fatal: $1" >&2
+    echo "Fatal: $1" >&2 || :
   fi
   exit 1
 }

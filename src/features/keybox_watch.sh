@@ -9,6 +9,7 @@ INFO_SCRIPT="${SPECTER_KEYBOX_INFO_SCRIPT:-$MODDIR/keybox_info.sh}"
 KEYBOX_SCRIPT="${SPECTER_KEYBOX_SCRIPT:-$MODDIR/keybox.sh}"
 GUARD="$SPECTER_DIR/cache/keybox_watch_last_replace"
 GUARD_SECONDS="${KEYBOX_WATCH_REPLACE_GUARD:-1800}"
+WATCH_LOG="$SPECTER_DIR/log/keybox_watch.log"
 
 for _kw_arg in "$@"; do
   [ "$_kw_arg" = "--fresh" ] && export KEYBOX_CATALOG_TTL=0 GOOGLE_REVOCATION_TTL=0
@@ -17,8 +18,11 @@ unset _kw_arg
 
 log_d "KEYBOX_WATCH" "Starting keybox watch"
 
-if ! sh "$INFO_SCRIPT" >/dev/null 2>&1; then
-  log_w "KEYBOX_WATCH" "Keybox info refresh failed; skipping replacement"
+# Keep the refresh output in the watch log instead of /dev/null, so a failure can be diagnosed.
+ensure_dir "$SPECTER_DIR/log"
+log_rotate "$WATCH_LOG"
+if ! sh "$INFO_SCRIPT" >>"$WATCH_LOG" 2>&1; then
+  log_w "KEYBOX_WATCH" "Keybox info refresh failed; skipping replacement (see $WATCH_LOG)"
   exit 1
 fi
 
@@ -58,18 +62,17 @@ if [ "$_now" -ge 0 ] && [ "$_last" -gt 0 ] && [ "$((_now - _last))" -lt "$GUARD_
 fi
 
 ensure_dir "$SPECTER_DIR/cache"
-ensure_dir "$SPECTER_DIR/log"
 printf '%s' "$_now" > "$GUARD" 2>/dev/null || true
 
 log_w "KEYBOX_WATCH" "Revoked/expired keybox detected; attempting automatic replacement"
-if sh "$KEYBOX_SCRIPT" >>"$SPECTER_DIR/log/keybox_watch.log" 2>&1; then
+if sh "$KEYBOX_SCRIPT" >>"$WATCH_LOG" 2>&1; then
   log_i "KEYBOX_WATCH" "Replacement installed"
 else
   log_e "KEYBOX_WATCH" "Automatic replacement failed"
 fi
 
 # Refresh the snapshot even when installation failed, so the UI reflects reality.
-sh "$INFO_SCRIPT" >/dev/null 2>&1 || true
+sh "$INFO_SCRIPT" >>"$WATCH_LOG" 2>&1 || true
 
 unset _info _needs_replace _now _last
 exit 0
