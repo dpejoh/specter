@@ -63,8 +63,12 @@ install_module_from_github() {
 '
   for _mg_url in $_mg_urls; do
     case "$_mg_url" in
-      *Debug*) [ -z "$_mg_debug_url" ] && _mg_debug_url="$_mg_url" ;;
-      *)       _mg_dl_url="$_mg_url"; break ;;
+      *.zip)
+        case "$_mg_url" in
+          *Debug*) [ -z "$_mg_debug_url" ] && _mg_debug_url="$_mg_url" ;;
+          *)       _mg_dl_url="$_mg_url"; break ;;
+        esac
+        ;;
     esac
   done
   IFS="$_mg_old_ifs"

@@ -78,6 +78,19 @@ else
 fi
 unset _ts_name _teesim_name _omk_name
 
+if ! module_detect playintegrityfork >/dev/null \
+  && ! module_detect playintegrityfix >/dev/null; then
+  ui_print "- Installing Play Integrity Fork.."
+  if install_module_from_github "osm0sis/PlayIntegrityFork" "Play Integrity Fork"; then
+    ui_print "- Play Integrity Fork installed"
+  else
+    ui_print "- Play Integrity Fork not available"
+  fi
+else
+  ui_print "- Play Integrity Fix present, skipping Play Integrity Fork"
+fi
+unset _pif_name
+
 # Mark first-boot setup as pending (runs once after reboot in service.sh)
 mkdir -p "$SPECTER_DIR"
 touch "$SPECTER_DIR/.first_boot_pending"
@@ -87,8 +100,6 @@ echo "{\"MODDIR\": \"$MODPATH\", \"SPECTER_DIR\": \"$SPECTER_DIR\"}" > "$MODPATH
 
 # Backup module.prop for description override system
 cp "$MODPATH/module.prop" "$MODPATH/module.prop.bak"
-
-unset _pif_name
 
 # Ensure backup dir exists for first-boot snapshot
 mkdir -p "$SPECTER_DIR/backup"
