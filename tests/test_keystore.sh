@@ -246,6 +246,35 @@ assert_contains "ini write: policy kept" "$_ini_out" "[com.google.android.gms]"
 assert_eq "ini write: in-place inode" "$_inode_ini" "$(stat -c %i "$KSM_CONFIG")"
 ksm_set_security_patch "2026-06-05"
 assert_eq "ini patch get" "2026-06-05" "$(ksm_get_security_patch)"
+assert_file_not_exists "ini patch: does not create security_patch.txt" "$SECURITY_PATCH_FILE"
+
+# Stale vendor patch (>= 12 months old) falls back to target date across txt & ini,
+# and co-located security_patch.txt is synced in-place under ini.
+bootstrap
+source_libs
+mk_module tricky_store "Tricky Store"
+detect_keystore_manager
+set_prop "ro.vendor.build.security_patch" "2019-09-01"
+ksm_set_security_patch "2026-12-05"
+assert_contains "patch txt stale vendor: clamped to target" "$(cat "$KSM_CONFIG")" "vendor=2026-12-05"
+
+bootstrap
+source_libs
+mk_module tricky_store "Tricky Store"
+printf '[default_policy]\nos_patch=202612\nvendor_patch=20190901\nboot_patch=20261201\n[target]\ncom.google.android.gms\n' > "$TRICKY_DIR/config.ini"
+printf 'system=202612\n' > "$TRICKY_DIR/security_patch.txt"
+detect_keystore_manager
+_inode_spt=$(stat -c %i "$SECURITY_PATCH_FILE")
+set_prop "ro.vendor.build.security_patch" "2026-11-01"
+ksm_set_security_patch "2026-12-05"
+assert_contains "patch ini fresh vendor: kept" "$(cat "$KSM_CONFIG")" "vendor_patch=20261101"
+assert_contains "patch ini sibling txt fresh vendor: kept" "$(cat "$SECURITY_PATCH_FILE")" "vendor=2026-11-01"
+set_prop "ro.vendor.build.security_patch" "2019-09-01"
+ksm_set_security_patch "2026-12-05"
+assert_contains "patch ini stale vendor: clamped" "$(cat "$KSM_CONFIG")" "vendor_patch=20261205"
+assert_contains "patch ini sibling txt: boot synced" "$(cat "$SECURITY_PATCH_FILE")" "boot=2026-12-05"
+assert_contains "patch ini sibling txt: stale vendor clamped" "$(cat "$SECURITY_PATCH_FILE")" "vendor=2026-12-05"
+assert_eq "patch ini sibling txt: in-place inode" "$_inode_spt" "$(stat -c %i "$SECURITY_PATCH_FILE")"
 
 # ---------- targets (JM): txt preserves suffixes; toml strips into scoop ----------
 bootstrap

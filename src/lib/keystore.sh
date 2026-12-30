@@ -335,6 +335,69 @@ ksm_get_security_patch() {
   esac
 }
 
+# Keep the device's real vendor patch when it is within 12 months of the
+# target patch; fall back to the target patch on older vendor partitions
+# because Android 13+ Strong Integrity rejects patch levels >= 1 year old.
+_ksm_resolve_vendor_patch() {
+  _krv_target="$1"
+  case "$_krv_target" in
+    [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;;
+    *)
+      printf '%s\n' "$_krv_target"
+      unset _krv_target
+      return 0
+      ;;
+  esac
+  _krv_vendor=$(getprop ro.vendor.build.security_patch 2>/dev/null || echo "")
+  if [ -z "$_krv_vendor" ] && [ -f /vendor/build.prop ]; then
+    _krv_vendor=$(sed -n 's/^ro.vendor.build.security_patch=//p' /vendor/build.prop 2>/dev/null |
+      head -1 | tr -d '[:space:]') || _krv_vendor=""
+  fi
+  case "$_krv_vendor" in
+    [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9])
+      _krv_ty=${_krv_target%%-*}
+      _krv_tm=${_krv_target#*-}
+      _krv_tm=${_krv_tm%%-*}
+      _krv_vy=${_krv_vendor%%-*}
+      _krv_vm=${_krv_vendor#*-}
+      _krv_vm=${_krv_vm%%-*}
+      _krv_age=$(( (_krv_ty - _krv_vy) * 12 + (${_krv_tm#0} - ${_krv_vm#0}) ))
+      [ "$_krv_age" -ge 12 ] && _krv_vendor="$_krv_target"
+      ;;
+    *) _krv_vendor="$_krv_target" ;;
+  esac
+  printf '%s\n' "$_krv_vendor"
+  unset _krv_target _krv_vendor _krv_ty _krv_tm _krv_vy _krv_vm _krv_age
+}
+
+_ksm_write_txt_patch() {
+  _kwtp_file="$1" _kwtp_date="$2" _kwtp_vendor="$3"
+  _kwtp_yyyymm=$(printf '%s' "$_kwtp_date" | cut -d'-' -f1-2 | tr -d '-')
+  _kwtp_tmp="${_kwtp_file}.new.$$"
+  {
+    printf 'system=%s\nboot=%s\nvendor=%s\n' "$_kwtp_yyyymm" "$_kwtp_date" "$_kwtp_vendor"
+    if [ -f "$_kwtp_file" ]; then
+      # Keep per-package [pkg] sections and their contents untouched.
+      awk '/^[[:space:]]*\[/ { emit = 1 } emit { print }' "$_kwtp_file"
+    fi
+  } > "$_kwtp_tmp"
+  if [ -f "$_kwtp_file" ]; then
+    _ksm_inplace_from "$_kwtp_tmp" "$_kwtp_file" || {
+      rm -f "$_kwtp_tmp"
+      unset _kwtp_file _kwtp_date _kwtp_vendor _kwtp_yyyymm _kwtp_tmp
+      return 1
+    }
+    rm -f "$_kwtp_tmp"
+  else
+    mv -f "$_kwtp_tmp" "$_kwtp_file" || {
+      rm -f "$_kwtp_tmp"
+      unset _kwtp_file _kwtp_date _kwtp_vendor _kwtp_yyyymm _kwtp_tmp
+      return 1
+    }
+  fi
+  unset _kwtp_file _kwtp_date _kwtp_vendor _kwtp_yyyymm _kwtp_tmp
+}
+
 ksm_set_security_patch() {
   _ksp_date="$1"
   case "$KSM_FORMAT" in
@@ -343,6 +406,17 @@ ksm_set_security_patch() {
         unset _ksp_date
         return 1
       }
+      # Some backends (e.g. TEESimulator-RS) keep a security_patch.txt alongside
+      # config.ini and still honour it; sync it when present so stale entries
+      # cannot override config.ini.
+      if [ -n "${SECURITY_PATCH_FILE:-}" ] && [ -f "$SECURITY_PATCH_FILE" ]; then
+        _ksp_vendor=$(_ksm_resolve_vendor_patch "$_ksp_date")
+        _ksm_write_txt_patch "$SECURITY_PATCH_FILE" "$_ksp_date" "$_ksp_vendor" || {
+          unset _ksp_date _ksp_vendor
+          return 1
+        }
+        unset _ksp_vendor
+      fi
       ;;
     json)
       _teesim_set_patch "$KSM_CONFIG" "$_ksp_date" || {
@@ -362,36 +436,12 @@ ksm_set_security_patch() {
       }
       ;;
     *)
-      _ksp_vendor=$(getprop ro.vendor.build.security_patch 2>/dev/null || echo "")
-      if [ -z "$_ksp_vendor" ] && [ -f /vendor/build.prop ]; then
-        _ksp_vendor=$(grep '^ro.vendor.build.security_patch=' /vendor/build.prop 2>/dev/null |
-          head -1 | cut -d= -f2 | tr -d '[:space:]') || _ksp_vendor=""
-      fi
-      [ -n "$_ksp_vendor" ] || _ksp_vendor="$_ksp_date"
-      _ksp_yyyymm=$(printf '%s' "$_ksp_date" | cut -d'-' -f1-2 | tr -d '-')
-      _ksp_tmp="${KSM_CONFIG}.new.$$"
-      {
-        printf 'system=%s\nboot=%s\nvendor=%s\n' "$_ksp_yyyymm" "$_ksp_date" "$_ksp_vendor"
-        if [ -f "$KSM_CONFIG" ]; then
-          # Keep per-package [pkg] sections and their contents untouched.
-          awk '/^[[:space:]]*\[/ { emit = 1 } emit { print }' "$KSM_CONFIG"
-        fi
-      } > "$_ksp_tmp"
-      if [ -f "$KSM_CONFIG" ]; then
-        _ksm_inplace_from "$_ksp_tmp" "$KSM_CONFIG" || {
-          rm -f "$_ksp_tmp"
-          unset _ksp_date _ksp_vendor _ksp_yyyymm _ksp_tmp
-          return 1
-        }
-        rm -f "$_ksp_tmp"
-      else
-        mv -f "$_ksp_tmp" "$KSM_CONFIG" || {
-          rm -f "$_ksp_tmp"
-          unset _ksp_date _ksp_vendor _ksp_yyyymm _ksp_tmp
-          return 1
-        }
-      fi
-      unset _ksp_vendor _ksp_yyyymm _ksp_tmp
+      _ksp_vendor=$(_ksm_resolve_vendor_patch "$_ksp_date")
+      _ksm_write_txt_patch "$KSM_CONFIG" "$_ksp_date" "$_ksp_vendor" || {
+        unset _ksp_date _ksp_vendor
+        return 1
+      }
+      unset _ksp_vendor
       ;;
   esac
   unset _ksp_date
