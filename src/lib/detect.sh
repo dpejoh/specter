@@ -65,13 +65,47 @@ _pif_prop() {
 _zygisk_variant() {
   for _zd in "$MODULES_BASE"/* "${MODULES_BASE}_update"/*; do
     [ -d "$_zd" ] || continue
-    [ -f "$_zd/lib/libzygisk.so" ] || [ -f "$_zd/lib32/libzygisk.so" ] || [ -f "$_zd/lib64/libzygisk.so" ] || continue
-    grep "^name=" "$_zd/module.prop" 2>/dev/null | cut -d= -f2
+    [ -e "$_zd/remove" ] && continue
+    _zd_match=0
+    for _zf in \
+      "$_zd/lib/libzygisk.so" \
+      "$_zd/lib32/libzygisk.so" \
+      "$_zd/lib64/libzygisk.so" \
+      "$_zd/bin/zygiskd" \
+      "$_zd/bin/zygiskd32" \
+      "$_zd/bin/zygiskd64" \
+      "$_zd/bin/zygisk-ptrace32" \
+      "$_zd/bin/zygisk-ptrace64" \
+      "$_zd/machikado"; do
+      if [ -f "$_zf" ]; then
+        _zd_match=1
+        break
+      fi
+    done
+    if [ "$_zd_match" = "0" ] && [ -f "$_zd/module.prop" ]; then
+      case "$(basename "$_zd")" in
+        zygisksu|rezygisk|neozygisk|nyazygisk) _zd_match=1 ;;
+      esac
+    fi
+    [ "$_zd_match" = "1" ] || continue
+    _zn=$(grep "^name=" "$_zd/module.prop" 2>/dev/null | cut -d= -f2-)
+    printf '%s\n' "${_zn:-$(basename "$_zd")}"
+    unset _zd _zd_match _zf _zn
     return 0
   done
+  unset _zd _zd_match _zf
   if [ -d "/data/adb/magisk" ]; then
     _z=$(magisk --sqlite "SELECT value FROM settings WHERE key='zygisk';" 2>/dev/null)
-    [ "$_z" = "value=1" ] && echo "Magisk built-in" && return 0
+    if [ "$_z" = "value=1" ]; then
+      unset _z
+      echo "Magisk built-in"
+      return 0
+    fi
+    unset _z
+  fi
+  if grep -qE '^(zygiskd(32|64)?|zygisk-ptrace(32|64)?)$' /proc/[0-9]*/comm 2>/dev/null; then
+    echo "Zygisk"
+    return 0
   fi
   echo ""
 }

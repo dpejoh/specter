@@ -58,10 +58,7 @@ fi
 
 ui_print ""
 
-if [ -z "$_zygisk_name" ] \
-  && ! module_detect zygisksu >/dev/null \
-  && ! module_detect rezygisk >/dev/null \
-  && ! module_detect neozygisk >/dev/null; then
+if [ -z "$_zygisk_name" ]; then
   ui_print "- Installing Zygisk Next.."
   if install_module_from_github "Dr-TSNG/ZygiskNext" "Zygisk Next"; then
     ui_print "- Zygisk Next installed"
