@@ -7,6 +7,10 @@ MODDIR=${0%/*}
 
 log_d "KEYBOX" "Starting keybox fetch/install"
 
+# Share one network budget across catalog lookup, mirrors, and candidates.
+KEYBOX_DOWNLOAD_DEADLINE=$(($(date +%s) + 45))
+export KEYBOX_DOWNLOAD_DEADLINE
+
 # --if-needed is used by the action button: keep a healthy installed keybox
 # instead of rotating it on every run. Manual installs run without the flag.
 _if_needed=0
@@ -47,6 +51,10 @@ if [ -n "$_custom_type" ] && [ -n "$_custom_value" ]; then
   case "$_custom_type" in
     file|path)
       if [ -f "$_custom_value" ]; then
+        if ! keybox_size_allowed "$_custom_value"; then
+          _clear_custom
+          die "Custom keybox exceeds the $KEYBOX_XML_MAX_BYTES-byte limit"
+        fi
         ksm_install_keybox "$_custom_value" copy || die "Failed to copy custom keybox"
         log_i "KEYBOX" "Custom keybox installed from $_custom_value"
         _clear_custom
@@ -59,18 +67,18 @@ if [ -n "$_custom_type" ] && [ -n "$_custom_value" ]; then
     url)
       check_network || { log_e "KEYBOX" "No internet connection"; _clear_custom; exit 1; }
       log_i "KEYBOX" "Downloading custom keybox from URL..."
-download "$_custom_value" "$TEMP_FILE" || {
-  log_e "KEYBOX" "Custom URL download failed"
-  _clear_custom
-  exit 1
-}
-if decode_keybox_blob "$TEMP_FILE" "$DECODE_FILE" 2>/dev/null && [ -s "$DECODE_FILE" ]; then
+      download "$_custom_value" "$TEMP_FILE" "" "$KEYBOX_DOWNLOAD_MAX_BYTES" || {
+        log_e "KEYBOX" "Custom URL download failed"
+        _clear_custom
+        exit 1
+      }
+      if decode_keybox_blob "$TEMP_FILE" "$DECODE_FILE" 2>/dev/null && [ -s "$DECODE_FILE" ]; then
         ksm_install_keybox "$DECODE_FILE" || die "Failed to move decoded keybox"
         log_i "KEYBOX" "Custom keybox installed from URL"
         _clear_custom
         exit 0
       fi
-      log_e "KEYBOX" "Custom keybox decode failed, not a valid base64 blob"
+      log_e "KEYBOX" "Custom keybox could not be decoded or exceeds the $KEYBOX_XML_MAX_BYTES-byte limit"
       _clear_custom
       exit 1
       ;;
@@ -101,10 +109,10 @@ _try_keybox_url() {
   _kt_fallback=${2:-}
   rm -f "$TEMP_FILE" "$DECODE_FILE"
   log_i "KEYBOX" "Downloading keybox..."
-  if ! download "$_kt_url" "$TEMP_FILE"; then
+  if ! download "$_kt_url" "$TEMP_FILE" "" "$KEYBOX_DOWNLOAD_MAX_BYTES"; then
     if [ -n "$_kt_fallback" ] && [ "$_kt_fallback" != "$_kt_url" ]; then
       log_w "KEYBOX" "Primary download failed, trying fallback..."
-      download "$_kt_fallback" "$TEMP_FILE" || { log_e "KEYBOX" "Download failed"; return 1; }
+      download "$_kt_fallback" "$TEMP_FILE" "" "$KEYBOX_DOWNLOAD_MAX_BYTES" || { log_e "KEYBOX" "Download failed"; return 1; }
     else
       log_e "KEYBOX" "Download failed"
       return 1
@@ -112,7 +120,7 @@ _try_keybox_url() {
   fi
   log_d "KEYBOX" "Downloaded $(wc -c < "$TEMP_FILE" 2>/dev/null || echo "?") bytes"
   if ! decode_keybox_blob "$TEMP_FILE" "$DECODE_FILE" 2>/dev/null; then
-    log_e "KEYBOX" "Base64 decode failed"
+    log_e "KEYBOX" "Keybox could not be decoded or exceeds the $KEYBOX_XML_MAX_BYTES-byte limit"
     return 1
   fi
   _dk_size=$(wc -c < "$DECODE_FILE" 2>/dev/null || echo "0")
@@ -228,7 +236,7 @@ if [ "$_provider" = "auto" ] && [ "$_count" -gt 1 ]; then
 fi
 
 _n=0
-while [ "$_n" -lt "$_count" ]; do
+while [ "$_n" -lt "$_count" ] && [ "$(date +%s)" -lt "$KEYBOX_DOWNLOAD_DEADLINE" ]; do
   _pos=$(( (_start + _n) % _count + 1 ))
   _entry=$(printf '%s\n' "$_pool" | sed -n "${_pos}p")
   _src=$(printf '%s' "$_entry" | sed -n 's/.*"source":"\([^"]*\)".*/\1/p')
@@ -246,4 +254,5 @@ while [ "$_n" -lt "$_count" ]; do
   _n=$((_n + 1))
 done
 
+[ "$(date +%s)" -lt "$KEYBOX_DOWNLOAD_DEADLINE" ] || die "Keybox download time budget exhausted"
 die "No working keybox available (all revoked?)"

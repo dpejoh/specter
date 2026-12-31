@@ -8,6 +8,11 @@ CATALOG_URL="https://rawbin.dpejoh.com/catalog"
 CATALOG_URL_FALLBACK="https://rawbin.dpejoh.workers.dev/catalog"
 GOOGLE_REVOCATION_URL="https://android.googleapis.com/attestation/status?encrypted=0"
 FALLBACK_KEYBOXES="Yuri/8"
+KEYBOX_XML_MAX_BYTES=10240
+# Allow base64 overhead and line wrapping before enforcing the decoded limit.
+KEYBOX_DOWNLOAD_MAX_BYTES=16384
+KEYBOX_CATALOG_MAX_BYTES=122880
+KEYBOX_REVOCATION_MAX_BYTES=4194304
 
 # -- Paths (defaults, overridable by env) --
 : "${MODULES_BASE:=/data/adb/modules}"
