@@ -162,6 +162,7 @@ _try_keybox_url() {
 check_network || { log_e "KEYBOX" "No internet connection"; exit 1; }
 
 _provider=$(cat "$CONFIG_DIR/val/keybox_provider.val" 2>/dev/null || echo "auto")
+[ -n "$_provider" ] || _provider="auto"
 
 log_i "KEYBOX" "Fetching available keyboxes..."
 _history=$(keybox_catalog || true)
@@ -198,7 +199,7 @@ if [ "$_provider" = "auto" ]; then
 else
   _objs=$(printf '%s' "$_history" | grep -o '"entries":\[[^]]*\]' | grep -o '{[^}]*"source":"'"$_provider"'"[^}]*}' | grep -v '"revoked":true' || true)
 fi
-_objs=$(printf '%s\n' "$_objs" | keybox_filter_expired_rkp | keybox_dedupe_rkp_freshest)
+_objs=$(printf '%s\n' "$_objs" | keybox_filter_expired_rkp)
 _pool=$(printf '%s\n' "$_objs" | keybox_prefer_active "$_history")
 if [ "$_provider" != "auto" ]; then
   _sorted=""
@@ -217,7 +218,13 @@ _count=$(printf '%s\n' "$_pool" | grep -c '"source":' || true)
 
 _start=0
 if [ "$_provider" = "auto" ] && [ "$_count" -gt 1 ]; then
-  _rand_hex=$(hexdump -n 4 -e '4/4 "%08X"' /dev/urandom 2>/dev/null) && _start=$(( 0x${_rand_hex} % _count )) || _start=$(( $$ % _count ))
+  _rand_num=$(od -An -N2 -tu2 /dev/urandom 2>/dev/null | tr -dc '0-9' || true)
+  if [ -n "$_rand_num" ]; then
+    _start=$(( _rand_num % _count ))
+  else
+    _start=$(( $$ % _count ))
+  fi
+  unset _rand_num
 fi
 
 _n=0

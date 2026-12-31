@@ -184,4 +184,25 @@ assert_eq "select_entry: expired RKP rejected" "" "$_sel_expired"
 _sel_rkp=$(keybox_select_entry "$_SEL_CAT" rkp 5)
 assert_contains "select_entry: live RKP accepted" "$_sel_rkp" '"version":"5"'
 
+# --- latest_for_provider: active RKP beats newer-expiry softbanned RKP ---
+_CAT_RKP_SOFT='{"entries":[{"source":"rkp","version":"1","text":"r1","revoked":false,"softbanned":false,"rkp":true,"expires_at":"2999-01-01T00:00:00Z"},{"source":"rkp","version":"2","text":"r2","revoked":false,"softbanned":true,"rkp":true,"expires_at":"2999-12-31T00:00:00Z"}]}'
+_ver_rkp_soft=$(keybox_latest_for_provider "$_CAT_RKP_SOFT" "rkp")
+assert_eq "latest_for_provider: active RKP beats newer softbanned RKP" "1" "$_ver_rkp_soft"
+
+# --- keybox.sh: auto mode keeps all live RKP keyboxes in the random pool ---
+bootstrap
+source_libs
+ln -sf /usr/bin/od "$BIN_DIR/od"
+mk_module tricky_store "Tricky Store"
+detect_keystore_manager
+mkdir -p "$SPECTER_DIR/cache"
+printf '' > "$CONFIG_DIR/val/keybox_provider.val"
+printf '%s' '{"entries":[{"source":"provA","version":"1","text":"a1","revoked":false,"softbanned":false,"rkp":true,"expires_at":"2999-01-01T00:00:00Z"},{"source":"provA","version":"2","text":"a2","revoked":false,"softbanned":false,"rkp":true,"expires_at":"2999-02-01T00:00:00Z"},{"source":"provB","version":"3","text":"b3","revoked":false,"softbanned":false,"rkp":true,"expires_at":"2999-03-01T00:00:00Z"},{"source":"provB","version":"4","text":"b4","revoked":false,"softbanned":false,"rkp":true,"expires_at":"2000-01-01T00:00:00Z"},{"source":"provB","version":"5","text":"b5","revoked":true,"softbanned":false,"rkp":true,"expires_at":"2999-04-01T00:00:00Z"}]}' > "$SPECTER_DIR/cache/keybox_catalog.json"
+printf '#!/bin/sh\nexit 0\n' > "$BIN_DIR/ping"; chmod +x "$BIN_DIR/ping"
+printf '#!/bin/sh\nexit 1\n' > "$BIN_DIR/curl"; chmod +x "$BIN_DIR/curl"
+printf '#!/bin/sh\nexit 1\n' > "$BIN_DIR/wget"; chmod +x "$BIN_DIR/wget"
+_out_pool=$(run_feature keybox.sh)
+assert_contains "keybox.sh: auto pool keeps all 3 live RKP entries" "$_out_pool" "of 3)"
+assert_contains "keybox.sh: tries next live RKP entry on failure" "$_out_pool" "Trying next:"
+
 done_testing
