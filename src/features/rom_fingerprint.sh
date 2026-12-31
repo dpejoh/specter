@@ -6,7 +6,7 @@ MODDIR=${0%/*}
 
 [ "$(cfg_get toggle_rom_fingerprint 1)" = "0" ] && exit 0
 
-_rf_hexpatch=$(cfg_get toggle_rom_fingerprint_names 1)
+_rf_hexpatch=$(cfg_get toggle_rom_fingerprint_names 0)
 _rf_prefix=$(cfg_get toggle_rom_fingerprint_prefix 1)
 _rf_pif=$(cfg_get toggle_rom_fingerprint_pif 1)
 _rf_spoof=$(cfg_get toggle_rom_fingerprint_build_type 1)

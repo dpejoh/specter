@@ -125,7 +125,7 @@ toggle_adb_disabler_dev_options:1 toggle_adb_disabler_usb_debug:1
 toggle_adb_disabler_oem_unlock:1
 toggle_rom_fingerprint:1 toggle_custom_rom_props:0 toggle_pif_props:1
 rom_fingerprint_pif:1
-toggle_rom_fingerprint_names:1 toggle_rom_fingerprint_prefix:1
+toggle_rom_fingerprint_names:0 toggle_rom_fingerprint_prefix:1
 toggle_rom_fingerprint_build_type:1
 toggle_action_gms:1 toggle_action_target:1
 toggle_action_security_patch:0 toggle_action_pif:1 toggle_action_keybox:1
