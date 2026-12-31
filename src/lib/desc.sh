@@ -2,6 +2,84 @@
 # Module description, compute and apply rich status line.
 # Provides refresh_module_description() for boot-time and on-demand use.
 
+_module_prop_valid() {
+  [ -s "$1" ] || return 1
+  grep -q '^id=' "$1" 2>/dev/null || return 1
+  grep -q '^name=' "$1" 2>/dev/null || return 1
+  grep -q '^version=' "$1" 2>/dev/null || return 1
+}
+
+_lock_module_prop() {
+  mkdir -p "$SPECTER_DIR/.lock" 2>/dev/null || return 1
+  _lmp="$SPECTER_DIR/.lock/module_prop"
+  _lmp_n=0
+  while ! ln -s "$$" "$_lmp" 2>/dev/null; do
+    _lmp_pid=$(readlink "$_lmp" 2>/dev/null || true)
+    if [ -n "$_lmp_pid" ] && [ -d "/proc/$_lmp_pid" ]; then
+      _lmp_n=$((_lmp_n + 1))
+      if [ "$_lmp_n" -ge 10 ]; then
+        log_w "DESC" "timed out waiting for module.prop lock (pid $_lmp_pid)"
+        unset _lmp _lmp_n _lmp_pid
+        return 1
+      fi
+      sleep 1
+      continue
+    fi
+    rm -rf "$_lmp"
+  done
+  unset _lmp _lmp_n _lmp_pid
+  return 0
+}
+
+_unlock_module_prop() {
+  rm -rf "$SPECTER_DIR/.lock/module_prop" 2>/dev/null || true
+}
+
+_write_module_prop_description() {
+  _wmp_desc="$1"
+  _wmp_prop="$MODDIR/module.prop"
+  _wmp_bak="$MODDIR/module.prop.bak"
+
+  _lock_module_prop || {
+    unset _wmp_desc _wmp_prop _wmp_bak
+    return 1
+  }
+
+  _wmp_src=""
+  if _module_prop_valid "$_wmp_prop"; then
+    _wmp_src="$_wmp_prop"
+  elif _module_prop_valid "$_wmp_bak"; then
+    log_w "DESC" "module.prop missing or corrupt; restoring from module.prop.bak"
+    _wmp_src="$_wmp_bak"
+  else
+    log_w "DESC" "module.prop and module.prop.bak are both missing or invalid; skipping write"
+    _unlock_module_prop
+    unset _wmp_desc _wmp_prop _wmp_bak _wmp_src
+    return 1
+  fi
+
+  _wmp_tmp="$MODDIR/.module.prop.tmp.$$"
+  _wmp_escaped=$(printf '%s\n' "$_wmp_desc" | sed 's|[#/&\]|\\&|g')
+  if grep -q '^description=' "$_wmp_src" 2>/dev/null; then
+    sed "s#^description=.*#description=$_wmp_escaped#" "$_wmp_src" > "$_wmp_tmp" 2>/dev/null || true
+  else
+    { sed '' "$_wmp_src"; printf 'description=%s\n' "$_wmp_desc"; } > "$_wmp_tmp" 2>/dev/null || true
+  fi
+
+  _wmp_rc=1
+  if _module_prop_valid "$_wmp_tmp" && grep -q '^description=' "$_wmp_tmp" 2>/dev/null; then
+    chmod 0644 "$_wmp_tmp" 2>/dev/null || true
+    if mv -f "$_wmp_tmp" "$_wmp_prop" 2>/dev/null; then
+      _wmp_rc=0
+    fi
+  fi
+  rm -f "$_wmp_tmp" 2>/dev/null || true
+
+  _unlock_module_prop
+  unset _wmp_desc _wmp_prop _wmp_bak _wmp_src _wmp_tmp _wmp_escaped
+  return "$_wmp_rc"
+}
+
 refresh_module_description() {
   ksm_enforce_singleton >/dev/null
 
@@ -74,13 +152,12 @@ refresh_module_description() {
   log_d "DESC" "New description: $_new_desc"
   cfg_set "override.description" "$_new_desc"
 
-  _escaped=$(printf '%s\n' "$_new_desc" | sed 's|[#/&\]|\\&|g')
-  sed -i "s#^description=.*#description=$_escaped#" "$MODDIR/module.prop" 2>/dev/null
+  _write_module_prop_description "$_new_desc" || true
 
   for _ksud in /data/adb/ksu/bin/ksud /data/adb/ap/bin/ksud; do
     [ -x "$_ksud" ] || continue
     "$_ksud" module config set override.description "$_new_desc" 2>/dev/null || true
   done
 
-  unset _problems _cf _new_desc _escaped _kb_info _kb_src _kb_ver _kb_aosp _kb_rev _kb_soft _apps _patch _title _ksud
+  unset _problems _cf _new_desc _kb_info _kb_src _kb_ver _kb_aosp _kb_rev _kb_soft _kb_exp _kb_validity _apps _patch _title _ksud _wmp_rc
 }
