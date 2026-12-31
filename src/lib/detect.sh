@@ -63,9 +63,9 @@ _pif_prop() {
 }
 
 _zygisk_variant() {
-  for _zd in /data/adb/modules/* /data/adb/modules_update/*; do
+  for _zd in "$MODULES_BASE"/* "${MODULES_BASE}_update"/*; do
     [ -d "$_zd" ] || continue
-    [ -f "$_zd/lib32/libzygisk.so" ] || [ -f "$_zd/lib64/libzygisk.so" ] || continue
+    [ -f "$_zd/lib/libzygisk.so" ] || [ -f "$_zd/lib32/libzygisk.so" ] || [ -f "$_zd/lib64/libzygisk.so" ] || continue
     grep "^name=" "$_zd/module.prop" 2>/dev/null | cut -d= -f2
     return 0
   done

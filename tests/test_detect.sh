@@ -44,4 +44,20 @@ unset MAGISK_VER_CODE
 detect_root_solution
 assert_eq "fallback: Magisk via resetprop" "magisk" "$ROOT_SOL"
 
+# --- _zygisk_variant ---
+bootstrap
+source_libs
+assert_eq "zygisk: none when no modules present" "" "$(_zygisk_variant)"
+
+mkdir -p "$MODULES_BASE/zygisksu/lib"
+printf 'name=Zygisk Next\n' > "$MODULES_BASE/zygisksu/module.prop"
+: > "$MODULES_BASE/zygisksu/lib/libzygisk.so"
+assert_eq "zygisk: detects lib/libzygisk.so (32-bit layout)" "Zygisk Next" "$(_zygisk_variant)"
+
+rm -rf "$MODULES_BASE/zygisksu"
+mkdir -p "${MODULES_BASE}_update/rezygisk/lib64"
+printf 'name=ReZygisk\n' > "${MODULES_BASE}_update/rezygisk/module.prop"
+: > "${MODULES_BASE}_update/rezygisk/lib64/libzygisk.so"
+assert_eq "zygisk: detects staged modules_update lib64/libzygisk.so" "ReZygisk" "$(_zygisk_variant)"
+
 done_testing

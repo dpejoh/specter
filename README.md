@@ -20,7 +20,10 @@ Strong integrity, Tricky Store management, detection cleanup. Clean, focused, no
 
 ## Quick start
 
-1. Install [Tricky Store](https://github.com/5ec1cff/TrickyStore/releases/latest) /
+1. Install [Zygisk Next](https://github.com/Dr-TSNG/ZygiskNext/releases/latest) /
+   [ReZygisk](https://github.com/PerformanC/ReZygisk/releases/latest) or enable Magisk Zygisk
+   (Specter auto-installs Zygisk Next if none found)
+2. Install [Tricky Store](https://github.com/5ec1cff/TrickyStore/releases/latest) /
    [TEESimulator](https://github.com/JingMatrix/TEESimulator/releases/latest) /
    [Tricky Store OSS](https://github.com/beakthoven/TrickyStoreOSS/releases/latest)
    [OhMyKeymint](https://github.com/qwq233/OhMyKeymint/releases/latest)
