@@ -1,3 +1,21 @@
+# v2.1.0
+
+### Highlights
+
+- **Automatic dependency setup**: the installer now auto-installs **Zygisk Next** (when no Zygisk implementation is present) and **Play Integrity Fork** (when no PIF module is present), alongside **Tricky Store OSS**, for single-flash setup.
+- **Full live RKP keybox pool**: `keybox.sh` now keeps every live, unexpired, active RKP keybox across all providers in the random selection and fallback pool instead of collapsing the entire catalog to a single entry, with a fast single-pass `awk` expiry filter and `mksh`-safe randomness.
+- **LineageOS-safe defaults**: `toggle_rom_fingerprint_names` now defaults to off so Specter no longer wipes `lineage.*` OTA properties, aux camera lists, or `vendor.lineage_health` out of the box.
+- **Atomic `module.prop` updates & recovery**: `refresh_module_description()` now serialises writes under a PID lock, validates temporary outputs before atomic rename, and automatically recovers from `module.prop.bak` if `module.prop` is empty or corrupt.
+- **Airtight Zygisk detection**: `_zygisk_variant()` now checks provider binaries (`lib*/libzygisk.so`, `bin/zygiskd*`, `bin/zygisk-ptrace*`, `machikado`), known provider IDs (`zygisksu`, `rezygisk`, `neozygisk`, `nyazygisk`), Magisk built-in Zygisk, and live daemon task comms whilst skipping modules marked for removal and ignoring Zygisk consumer modules.
+
+### Changes and fixes
+
+- **First-install AOSP keybox replacement**: detects and replaces the bundled AOSP software-attestation keybox automatically instead of treating it as healthy.
+- **Keystore security patch clamping**: clamps stale vendor security patch dates and syncs sibling `security_patch.txt`.
+- **Play Integrity Fork support**: detects `playintegrityfork` under its new module ID and prefers the installed variant's prop file over stale leftovers.
+- **Action & scheduler fixes**: runs `gms.sh` after PIF in `action.sh`, fixes scheduled `keybox_watch` exiting on `/dev/null` output, and removes unused `kill_play_store.sh`.
+- **WebUI & docs**: uses async reload on setup and keybox details pages, updates Top Contributors sorting and credits, and refreshes README installation steps.
+
 # v2.0.0
 
 ### Highlights
