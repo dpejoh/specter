@@ -479,10 +479,10 @@ describe('target apps manager', () => {
       click(document.querySelector('#ta-mode')!);
       return openTeesimProfiles.mock.calls[0]![0] as TeesimProfilesContext;
     };
-    const title = () => document.querySelector('.ta-title, #ta-title')?.textContent;
+    const title = () => document.querySelector('#ta-title')?.textContent;
     const regenerate = () => document.querySelector<HTMLElement>('#ta-regenerate')!;
 
-    it('reads and applies the apps of the chosen profile', async () => {
+    it('reads and applies the apps of the chosen profile, then goes back to the default', async () => {
       const profiles = await openProfiles();
       profiles.setProfile('bank');
       await vi.waitFor(() => expect(title()).toBe('App Targeting: bank'));
@@ -495,12 +495,7 @@ describe('target apps manager', () => {
       await vi.waitFor(() => {
         expect(execCalls().some(cmd => cmd.includes('--set') && cmd.endsWith("'bank'"))).toBe(true);
       });
-    });
 
-    it('goes back to the default profile', async () => {
-      const profiles = await openProfiles();
-      profiles.setProfile('bank');
-      await vi.waitFor(() => expect(title()).toBe('App Targeting: bank'));
       profiles.setProfile('default');
       await vi.waitFor(() => expect(title()).toBe('App Targeting'));
       expect(regenerate().hidden).toBe(false);

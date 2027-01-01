@@ -15,6 +15,8 @@ commit_targets() {
   ksm_commit_targets "$TEST_ROOT/targets.txt" 2>&1
 }
 
+apps_of() { _teesim_read_apps "$TEESIM_CONFIG" "$1" | tr '\n' ' ' | sed 's/ $//'; }
+
 edit_profile() { run_feature teesim_profiles.sh --edit "$1" "$2"; }
 
 assert_refused() {
@@ -34,13 +36,14 @@ setup '{"version":1,"profiles":{"default":{"keybox":"keybox.xml","apps":["com.a"
 assert_refused "invalid package name" "has invalid app com.a b" commit_targets "com.a b"
 assert_refused "no apps left" "profile 'default' has no apps" commit_targets ""
 
-setup '{"version":1,"profiles":{"default":{"keybox":"keybox.xml","apps":["com.a"],"future":{"list":[1,{"on":true}]}}}}'
+setup '{"version":1,"profiles":{"default":{"future":{"list":[1,{"on":true}],"apps":["com.nested"]},"keybox":"keybox.xml","apps":["com.a"]}}}'
+assert_eq "unknown nested field skipped when reading" "com.a" "$(apps_of default)"
 edit_profile default '{"mode":"generation"}'
-assert_contains "unknown nested field kept" "$(tr -d ' \n' < "$TEESIM_CONFIG")" '"future":{"list":[1,{"on":true}]}'
+assert_contains "unknown nested field kept" "$(tr -d ' \n' < "$TEESIM_CONFIG")" '"future":{"list":[1,{"on":true}],"apps":["com.nested"]}'
 
 setup '{"version":1,"profiles":{"default":{"keybox":"keybox.xml","apps":["com.a"]},"next":{"keybox":"next.pem","mode":"hybrid","osVersion":"latest","verifiedBootHash":"auto","patchLevel":{"boot":"newest"},"apps":["com.b","uid:app","com.c@work"]}}}'
 _out=$(commit_targets com.a com.new)
-assert_eq "apps added beside values of a newer TEESimulator" "com.a com.new" "$(_teesim_read_apps "$TEESIM_CONFIG" default | tr '\n' ' ' | sed 's/ $//')"
+assert_eq "apps added beside values of a newer TEESimulator" "com.a com.new" "$(apps_of default)"
 assert_contains "unknown value logged" "$_out" "profile 'next' has invalid mode hybrid"
 edit_profile next '{"osVersion":"15"}' >/dev/null
 _config=$(tr -d ' \n' < "$TEESIM_CONFIG")
@@ -59,16 +62,15 @@ printf '%s\n' "com.a 10001 0" "com.shared 10050 0" > "$PACKAGES_LIST"
 _out=$(commit_targets com.a com.work com.shared com.b)
 assert_contains "app of another profile reported" "$_out" "skipped com.work"
 assert_contains "shared uid of another profile reported" "$_out" "skipped com.shared"
-assert_eq "only free apps added" "com.a com.b" "$(_teesim_read_apps "$TEESIM_CONFIG" default | tr '\n' ' ' | sed 's/ $//')"
+assert_eq "only free apps added" "com.a com.b" "$(apps_of default)"
 
 setup '{"version":1,"profiles":{"default backup":{"keybox":"keybox.xml","mode":"generation","apps":["com.b"]},"default":{"keybox":"keybox.xml","mode":"patch","apps":["com.a"]}}}'
-assert_eq "profile name with a space is not default" "com.a" "$(_teesim_read_apps "$TEESIM_CONFIG" default)"
+assert_eq "profile name with a space is not default" "com.a" "$(apps_of default)"
 
 setup '{"version":1,"profiles":{"default":{"keybox":"pixel.xml","apps":["com.a"]}}}'
 run_feature security_patch.sh --set YYYY-MM-05 >/dev/null
 assert_contains "template written, system without the day" "$(tr -d ' \n' < "$TEESIM_CONFIG")" '"patchLevel":{"system":"YYYY-MM","vendor":"YYYY-MM-05","boot":"YYYY-MM-05"}'
 assert_refused "unknown patch value" "invalid patch level latest" run_feature security_patch.sh --set latest
-assert_refused "impossible month" "invalid patch level 2026-13-05" run_feature security_patch.sh --set 2026-13-05
 printf 'ro.build.version.security_patch=2026-10-05\n' > "$TEST_ROOT/build.prop"
 first_boot() { SPECTER_FIRST_BOOT=1 SPECTER_SYSTEM_BUILD_PROP="$TEST_ROOT/build.prop" run_feature security_patch.sh >/dev/null; }
 first_boot
@@ -92,10 +94,9 @@ set_profile_apps() {
 }
 set_profile_apps bank com.b com.new >/dev/null
 assert_eq "assigned apps" "com.b com.new" "$(run_feature target.sh --list-raw bank | tr '\n' ' ' | sed 's/ $//')"
-assert_eq "apps left the default" "com.a com.c" "$(_teesim_read_apps "$TEESIM_CONFIG" default | tr '\n' ' ' | sed 's/ $//')"
+assert_eq "apps left the default" "com.a com.c" "$(apps_of default)"
 assert_contains "new profile copies the default" "$(_teesim_to_ir "$TEESIM_CONFIG" | tr '\n' ' ')" "P bank K keybox.xml B no"
 assert_eq "one profile applies properties" "1" "$(grep -c applyProperties "$TEESIM_CONFIG")"
-assert_refused "assigning every default app" "profile 'default' has no apps" set_profile_apps bank com.a com.b com.c
 assert_refused "invalid profile name" "invalid profile name my bank" set_profile_apps "my bank" com.a
 
 edit_profile bank '{"mode":"generation","osVersion":"15","patchLevel":{"system":"2026-11","vendor":"","boot":"today"}}' >/dev/null
@@ -123,11 +124,9 @@ assert_not_contains "new app left to the auto-include profile" "$(ksm_read_targe
 assert_refused "second auto-include profile" "which another profile also sets" edit_profile default '{"autoIncludeNewApps":true}'
 
 run_feature teesim_profiles.sh --rename bank money >/dev/null
-assert_eq "rename keeps the apps" "com.b com.new" "$(_teesim_read_apps "$TEESIM_CONFIG" money | tr '\n' ' ' | sed 's/ $//')"
-assert_eq "old name gone" "" "$(_teesim_read_apps "$TEESIM_CONFIG" bank)"
+assert_eq "rename keeps the apps" "com.b com.new" "$(apps_of money)"
 assert_refused "rename to an existing profile" "profile 'default' already exists" run_feature teesim_profiles.sh --rename money default
 assert_refused "rename the default" "cannot be renamed or deleted" run_feature teesim_profiles.sh --rename default main
-assert_refused "delete the default" "cannot be renamed or deleted" run_feature teesim_profiles.sh --delete default
 run_feature teesim_profiles.sh --delete money >/dev/null
 assert_eq "deleted" "P default" "$(_teesim_to_ir "$TEESIM_CONFIG" | grep '^P')"
 

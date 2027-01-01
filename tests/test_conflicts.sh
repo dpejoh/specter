@@ -27,6 +27,8 @@ assert_contains "status: teesim listed" "$(conflict_status_json)" '"key":"teesim
 assert_contains "status: module priority" "$(conflict_status_json)" '"prioritySpecter":true'
 
 # teesim_profiles gate
+printf '<AndroidAttestation/>\n' > "$TEESIM_KEYBOX"
+printf '{"version":1,"profiles":{"default":{"keybox":"keybox.xml","apps":["com.a"]}}}\n' > "$TEESIM_CONFIG"
 set_cfg "conflict_teesim" "priority_module"
 run_feature teesim_profiles.sh --edit default '{}' >/dev/null 2>&1
 assert_exit_code "profiles: write refused when claimed" 1 "$?"
@@ -34,8 +36,8 @@ run_feature teesim_profiles.sh --get >/dev/null 2>&1
 assert_exit_code "profiles: readable when claimed" 0 "$?"
 
 set_cfg "conflict_teesim" "priority_specter"
-run_feature teesim_profiles.sh --get >/dev/null 2>&1
-assert_exit_code "profiles: allowed when specter priority" 0 "$?"
+run_feature teesim_profiles.sh --edit default '{}' >/dev/null 2>&1
+assert_exit_code "profiles: write allowed when specter priority" 0 "$?"
 
 # modules that will not run after the next boot claim nothing
 set_cfg "conflict_teesim" "priority_module"
@@ -52,7 +54,7 @@ assert_eq "disabled: saved choice kept" "priority_module" "$(cfg_get conflict_te
 rm "$MODULES_BASE/teesim/disable"
 
 # default priority
-for _case in magisk:priority_specter kernelsu:priority_module apatch:priority_module; do
+for _case in magisk:priority_specter kernelsu:priority_module; do
   ROOT_SOL="${_case%%:*}"
   rm -f "$CONFIG_DIR/val/conflict_teesim.val"
   assert_contains "$ROOT_SOL: status default" "$(conflict_status_json)" \

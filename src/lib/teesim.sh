@@ -89,27 +89,13 @@ _teesim_to_ir() {
       return i
     }
 
-    function skip_value(i, tok, n,   depth, t) {
-      t = tok[i]
-      if (t == "{") {
-        depth = 1; i++
-        while (i <= n && depth > 0) {
-          if (tok[i] == "{") depth++
-          else if (tok[i] == "}") depth--
-          i++
-        }
-        return i
-      }
-      if (t == "[") {
-        depth = 1; i++
-        while (i <= n && depth > 0) {
-          if (tok[i] == "[") depth++
-          else if (tok[i] == "]") depth--
-          i++
-        }
-        return i
-      }
-      return i + 1
+    function skip_value(i, tok, n,   depth) {
+      do {
+        if (tok[i] == "{" || tok[i] == "[") depth++
+        else if (tok[i] == "}" || tok[i] == "]") depth--
+        i++
+      } while (i <= n && depth > 0)
+      return i
     }
 
     function split_json(s, out,   i, c, n, q, esc, buf) {
@@ -160,25 +146,25 @@ _teesim_read_apps() {
   unset _tra_file _tra_profile
 }
 
-_teesim_get_boot_patch() {
-  _tgp_file="$1"
-  [ -f "$_tgp_file" ] && [ -s "$_tgp_file" ] || return 1
-  _tgp_val=$(_teesim_to_ir "$_tgp_file" | awk '
+# $2 = record letter: K or B.
+_teesim_default_value() {
+  _teesim_to_ir "$1" | awk -v record="$2" '
     /^P / { cur = substr($0, 3) }
-    cur == "default" && /^B / { print substr($0, 3); exit }
-  ') || _tgp_val=""
+    cur == "default" && $1 == record { print substr($0, 3); exit }
+  '
+}
+
+_teesim_get_boot_patch() {
+  _tgp_val=$(_teesim_default_value "$1" B)
   case "$_tgp_val" in
-    ""|*[!A-Za-z0-9_-]*) unset _tgp_file _tgp_val; return 1 ;;
+    ""|*[!A-Za-z0-9_-]*) unset _tgp_val; return 1 ;;
   esac
   printf '%s\n' "$_tgp_val"
-  unset _tgp_file _tgp_val
+  unset _tgp_val
 }
 
 _teesim_keybox_path() {
-  _tkp_name=$(_teesim_to_ir "$TEESIM_CONFIG" | awk '
-    /^P / { cur = substr($0, 3) }
-    cur == "default" && /^K / { print substr($0, 3); exit }
-  ') || _tkp_name=""
+  _tkp_name=$(_teesim_default_value "$TEESIM_CONFIG" K)
   case "$_tkp_name" in
     *[!A-Za-z0-9._-]*) printf '%s\n' "$TEESIM_KEYBOX" ;;
     *.xml) printf '%s\n' "$TEESIM_DIR/$_tkp_name" ;;

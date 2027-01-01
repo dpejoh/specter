@@ -3668,8 +3668,3 @@ button.sp-action-row:disabled {
   outline-offset: 2px;
   border-radius: 50%;
 }
-
-.segmented-flex {
-  flex: 1;
-  min-width: 0;
-}

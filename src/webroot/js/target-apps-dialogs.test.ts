@@ -4,7 +4,6 @@ import type { Mock } from 'vitest';
 const h = vi.hoisted(() => ({
   execImpl: async (_cmd: string): Promise<{ stdout: string; stderr: string; code: number }> =>
     ({ stdout: 'patch', stderr: '', code: 0 }),
-  moduleDir: '/data/adb/modules/specter' as string | null,
   lastDialog: null as (HTMLElement & { close: ReturnType<typeof vi.fn> }) | null,
 }));
 
@@ -39,7 +38,7 @@ const { exec, spawnCommand, cfgSet, showToast, showLoadingToast, updateToast, ap
 vi.mock('./bridge.js', () => ({
   exec,
   spawnCommand,
-  getModuleDir: () => h.moduleDir,
+  getModuleDir: () => '/data/adb/modules/specter',
 }));
 vi.mock('./cfg.js', () => ({ cfgSet }));
 vi.mock('./utils.js', () => ({
@@ -79,7 +78,6 @@ const click = (el: Element) => el.dispatchEvent(new Event('click', { bubbles: tr
 describe('target apps dialogs', () => {
   beforeEach(() => {
     document.body.innerHTML = '';
-    h.moduleDir = '/data/adb/modules/specter';
     h.lastDialog = null;
     h.execImpl = async () => ({ stdout: 'patch', stderr: '', code: 0 });
     vi.clearAllMocks();

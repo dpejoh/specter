@@ -25,7 +25,6 @@ interface PatchField {
   label: string;
   helper: string;
   invalid: string;
-  freeText: boolean;
   shortcuts: { value: string; label: string }[];
 }
 
@@ -36,7 +35,6 @@ function patchFieldFor(backend: string | undefined): PatchField {
       label: t('sp_dialog_label_omk', 'Security Patch'),
       helper: t('sp_helper_omk', 'auto, latest, or YYYY-MM-DD'),
       invalid: t('sp_invalid_omk', 'Use auto, latest, or YYYY-MM-DD'),
-      freeText: true,
       shortcuts: [
         { value: 'auto', label: t('sp_auto', 'Auto') },
         { value: 'latest', label: t('sp_latest', 'Latest') },
@@ -50,7 +48,6 @@ function patchFieldFor(backend: string | undefined): PatchField {
       label: t('sp_dialog_label_omk', 'Security Patch'),
       helper,
       invalid: helper,
-      freeText: true,
       shortcuts: ['YYYY-MM-05', 'today', 'system_property', 'harvested', 'no']
         .map(value => ({ value, label: value })),
     };
@@ -60,7 +57,6 @@ function patchFieldFor(backend: string | undefined): PatchField {
     label: t('sp_dialog_label', 'Security Patch Date'),
     helper: t('sp_helper_date', 'Use YYYY-MM-DD.'),
     invalid: t('sp_invalid_date', 'Invalid date format (use YYYY-MM-DD)'),
-    freeText: false,
     shortcuts: [],
   };
 }
@@ -330,8 +326,8 @@ export async function openSecurityPatchPage() {
         class="sp-date-input"
         value="${value}"
         placeholder="${placeholder}"
-        maxlength="${field.freeText ? 15 : 10}"
-        inputmode="${field.freeText ? 'text' : 'numeric'}"
+        maxlength="${field.shortcuts.length ? 15 : 10}"
+        inputmode="${field.shortcuts.length ? 'text' : 'numeric'}"
         autocapitalize="none"
         autocomplete="off"
         spellcheck="false"
@@ -357,7 +353,7 @@ export async function openSecurityPatchPage() {
 
     inputEl?.addEventListener('input', () => {
       if (!inputEl) return;
-      if (!field.freeText) {
+      if (!field.shortcuts.length) {
         const formatted = formatDateInput(inputEl.value);
         if (formatted !== inputEl.value) inputEl.value = formatted;
       }
