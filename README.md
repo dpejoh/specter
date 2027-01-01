@@ -21,7 +21,7 @@ Strong integrity, Tricky Store management, detection cleanup. Clean, focused, no
 ## Quick start
 
 1. Install [Tricky Store](https://github.com/5ec1cff/TrickyStore/releases/latest) /
-   [TEESimulator](https://github.com/JingMatrix/TEESimulator/releases/latest) /
+   [TEESimulator](https://github.com/JingMatrix/TEESimulator/releases) (use the newest canary) /
    [Tricky Store OSS](https://github.com/beakthoven/TrickyStoreOSS/releases/latest)
    [OhMyKeymint](https://github.com/qwq233/OhMyKeymint/releases/latest)
    (Specter auto-installs Tricky Store OSS if none found)
