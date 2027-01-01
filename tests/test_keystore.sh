@@ -78,6 +78,19 @@ mk_module oh_my_keymint "OhMyKeymint"
 set_cfg "keystore_manager" "omk"
 detect_keystore_manager
 assert_eq "detect: override=omk" "omk" "$KSM"
+touch "$MODULES_BASE/oh_my_keymint/disable"
+detect_keystore_manager
+assert_eq "detect: disabled override falls back" "trickystore" "$KSM"
+
+bootstrap
+source_libs
+mk_module tricky_store "Tricky Store"
+mk_module teesim "TEESimulator"
+touch "$MODULES_BASE/teesim/remove"
+ksm_enforce_singleton >/dev/null
+assert_file_not_exists "enforce: survivor kept when teesim is being removed" "$MODULES_BASE/tricky_store/disable"
+detect_keystore_manager
+assert_eq "detect: teesim being removed -> trickystore" "trickystore" "$KSM"
 
 bootstrap
 source_libs

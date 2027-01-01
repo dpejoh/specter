@@ -15,24 +15,29 @@
 # Feature scripts and the WebUI consume only this contract; nothing outside
 # this file (plus the per-format helpers) knows backend-specific paths.
 
-_ksm_auto_pick() {
-  if module_enabled teesim >/dev/null; then
+_ksm_pick() {
+  _kp_override=$(cfg_get keystore_manager auto 2>/dev/null)
+  case "$_kp_override" in
+    teesim) _kp_module=teesim ;;
+    trickystore) _kp_module=tricky_store ;;
+    omk) _kp_module="${OMK_MODULE##*/}" ;;
+    *) _kp_module="" ;;
+  esac
+
+  if [ -n "$_kp_module" ] && module_enabled "$_kp_module" >/dev/null; then
+    printf '%s\n' "$_kp_override"
+  elif module_enabled teesim >/dev/null; then
     printf '%s\n' teesim
   elif module_enabled tricky_store >/dev/null; then
     printf '%s\n' trickystore
   elif module_enabled "${OMK_MODULE##*/}" >/dev/null; then
     printf '%s\n' omk
   fi
+  unset _kp_override _kp_module
 }
 
 ksm_enforce_singleton() {
-  _kes_w=""
-  case "$(cfg_get keystore_manager auto 2>/dev/null)" in
-    teesim) module_enabled teesim >/dev/null && _kes_w=teesim ;;
-    trickystore) module_enabled tricky_store >/dev/null && _kes_w=trickystore ;;
-    omk) module_enabled "${OMK_MODULE##*/}" >/dev/null && _kes_w=omk ;;
-  esac
-  [ -n "$_kes_w" ] || _kes_w=$(_ksm_auto_pick)
+  _kes_w=$(_ksm_pick)
   [ -n "$_kes_w" ] || { unset _kes_w; return 0; }
 
   if [ "$_kes_w" != teesim ] && module_enabled teesim >/dev/null; then
@@ -54,14 +59,8 @@ ksm_enforce_singleton() {
 }
 
 detect_keystore_manager() {
-  _dkm_override=$(cfg_get keystore_manager auto 2>/dev/null)
-  case "$_dkm_override" in
-    trickystore|teesim|omk) KSM=$_dkm_override ;;
-    *)
-      KSM=$(_ksm_auto_pick)
-      [ -n "$KSM" ] || KSM=none
-      ;;
-  esac
+  KSM=$(_ksm_pick)
+  [ -n "$KSM" ] || KSM=none
 
   case "$KSM" in
     trickystore)
@@ -112,7 +111,6 @@ detect_keystore_manager() {
   esac
 
   export KSM KSM_NAME KSM_DIR KSM_KEYBOX KSM_TARGETS KSM_CONFIG KSM_FORMAT KSM_PER_APP_MODES
-  unset _dkm_override
 }
 
 ksm_available() {

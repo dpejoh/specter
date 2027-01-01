@@ -27,11 +27,37 @@ assert_contains "status: module priority" "$(conflict_status_json)" '"prioritySp
 
 # teesim_mode gate
 set_cfg "conflict_teesim" "priority_module"
+run_feature teesim_mode.sh --set generation >/dev/null 2>&1
+assert_exit_code "mode: write refused when claimed" 1 "$?"
 run_feature teesim_mode.sh --get >/dev/null 2>&1
-assert_exit_code "mode: refused when claimed" 1 "$?"
+assert_exit_code "mode: readable when claimed" 0 "$?"
 
 set_cfg "conflict_teesim" "priority_specter"
 run_feature teesim_mode.sh --get >/dev/null 2>&1
 assert_exit_code "mode: allowed when specter priority" 0 "$?"
+
+# modules that will not run after the next boot claim nothing
+set_cfg "conflict_teesim" "priority_module"
+for _marker in disable remove; do
+  touch "$MODULES_BASE/teesim/$_marker"
+  _feature_should_run security_patch && _run=run || _run=skip
+  assert_eq "$_marker marker: security_patch runs" "run" "$_run"
+  assert_eq "$_marker marker: not listed" "[]" "$(conflict_status_json)"
+  rm "$MODULES_BASE/teesim/$_marker"
+done
+touch "$MODULES_BASE/teesim/disable"
+resolve_conflicts
+assert_eq "disabled: saved choice kept" "priority_module" "$(cfg_get conflict_teesim "")"
+rm "$MODULES_BASE/teesim/disable"
+
+# default priority
+for _case in magisk:priority_specter kernelsu:priority_module apatch:priority_module; do
+  ROOT_SOL="${_case%%:*}"
+  rm -f "$CONFIG_DIR/val/conflict_teesim.val"
+  assert_contains "$ROOT_SOL: status default" "$(conflict_status_json)" \
+    "\"prioritySpecter\":$([ "${_case#*:}" = priority_specter ] && echo true || echo false)"
+  resolve_conflicts
+  assert_eq "$ROOT_SOL: stored default" "${_case#*:}" "$(cfg_get conflict_teesim "")"
+done
 
 done_testing
