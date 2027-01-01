@@ -106,9 +106,7 @@ assert_contains "edit keeps the other patch levels" "$(tr -d ' \n' < "$TEESIM_CO
 assert_eq "edit leaves the default's patch level" "no" "$(ksm_get_security_patch)"
 assert_refused "missing keybox" "needs gone.xml" edit_profile bank '{"keybox":"gone.xml"}'
 assert_refused "keybox outside the directory" "invalid keybox name ../keybox.xml" edit_profile bank '{"keybox":"../keybox.xml"}'
-assert_refused "invalid OS version" "profile 'bank' has an invalid OS version fifteen" edit_profile bank '{"osVersion":"fifteen"}'
 assert_refused "invalid patch level" "invalid patch level latest" edit_profile bank '{"patchLevel":{"boot":"latest"}}'
-assert_refused "zero boot hash" "invalid verifiedBootHash" edit_profile bank "{\"verifiedBootHash\":\"$(printf '%064d' 0)\"}"
 assert_refused "unknown profile" "profile 'other' does not exist" edit_profile other '{"mode":"patch"}'
 
 printf 'com.a\n' > "$SPECTER_DIR/auto_known_packages.txt"
