@@ -20,9 +20,6 @@ function isDatePatchValue(val: string): boolean {
     && date.getUTCDate() === day;
 }
 
-// PATCH_RE in TEESimulator's module/webroot/js/domain/schema.js
-const TEESIM_PATCH = /^(today|no|harvested|system_property|(\d{4}|YYYY)-(0[1-9]|1[0-2]|MM)(-(0[1-9]|[12]\d|3[01]|DD))?)$/;
-
 interface PatchField {
   valid: (val: string) => boolean;
   label: string;
@@ -49,7 +46,7 @@ function patchFieldFor(backend: string | undefined): PatchField {
   if (backend === 'teesim') {
     const helper = t('sp_helper_teesim', 'Use YYYY-MM-DD, YYYY-MM, or one of the values below.');
     return {
-      valid: val => TEESIM_PATCH.test(val),
+      valid: val => val !== '', // security_patch.sh checks the value
       label: t('sp_dialog_label_omk', 'Security Patch'),
       helper,
       invalid: helper,

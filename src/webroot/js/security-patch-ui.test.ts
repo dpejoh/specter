@@ -248,6 +248,15 @@ describe('security patch subpage', () => {
     expect(chips.every(chip => chip.getAttribute('aria-pressed') === 'false')).toBe(true);
   });
 
+  it('shows a stored TEESimulator value it does not know', async () => {
+    fetchJson.mockResolvedValue({ id: 'teesim' });
+    exec.mockResolvedValue({ stdout: 'newest', stderr: '', code: 0 });
+    await openSecurityPatchPage();
+    const { host } = mountItem(config(), 0, 0, true);
+    await flushInitialLoad();
+    expect(host.querySelector<HTMLInputElement>('#sp-input')!.value).toBe('newest');
+  });
+
   it('offers and saves TEESimulator patch values', async () => {
     fetchJson.mockResolvedValue({ id: 'teesim' });
     exec.mockResolvedValue({ stdout: 'YYYY-MM-05', stderr: '', code: 0 });
@@ -267,7 +276,7 @@ describe('security patch subpage', () => {
     expect(spawnCommand.mock.calls[0]![0]).toContain("--set 'system_property'");
 
     spawnCommand.mockClear();
-    input.value = 'latest';
+    input.value = '';
     save.click();
     await paint();
     expect(spawnCommand).not.toHaveBeenCalled();
