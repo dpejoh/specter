@@ -374,10 +374,10 @@ cat > "$MODULES_BASE/teesim/config.default.json" << 'EOF'
 }
 EOF
 rm -f "$TEESIM_CONFIG"
-_teesim_repair_config "$TEESIM_CONFIG"
+ksm_set_mode patch
 assert_contains "teesim repair: missing→seed" "$(ksm_read_targets)" "com.google.android.gms"
 printf '%s\n' '{"version":1,"profiles":{"other":{"keybox":"keybox.xml","mode":"generation","patchLevel":{"system":"today","vendor":"YYYY-MM-05","boot":"YYYY-MM-05"},"osVersion":"","brand":"","device":"","product":"","manufacturer":"","model":"","serial":"","imei":"","meid":"","imei2":"","apps":["com.example.app"]}}}' > "$TEESIM_CONFIG"
-_teesim_repair_config "$TEESIM_CONFIG"
+ksm_set_mode patch
 assert_contains "teesim repair: default restored" "$(cat "$TEESIM_CONFIG")" '"default"'
 assert_contains "teesim repair: other kept" "$(cat "$TEESIM_CONFIG")" '"other"'
 assert_contains "teesim repair: seed apps" "$(ksm_read_targets)" "com.android.vending"

@@ -16,6 +16,8 @@ echo "=============================================="
 echo "  Specter Boot Script Test Suite"
 echo "=============================================="
 
+. ./teesim_config.sh
+
 for tf in "${TESTS[@]}"; do
   [ ! -f "$tf" ] && echo "  SKIP  $tf" && continue
   ( . ./mock_env.sh; . ./helpers.sh 2>/dev/null; set +e; . "$tf" )
