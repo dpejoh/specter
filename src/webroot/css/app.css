@@ -1402,13 +1402,6 @@ sp-snackbar.sp-snackbar--error .sp-snackbar__leading md-icon {
   line-height: 1.4;
 }
 
-.ta-mode-content {
-  min-width: min(360px, calc(100vw - 96px));
-}
-.ta-mode-desc {
-  margin-top: 0;
-  margin-bottom: 16px;
-}
 /* ===== Target App Overlay ===== */
 
 .ta-overlay {
@@ -3674,9 +3667,4 @@ button.sp-action-row:disabled {
   outline: 2px solid var(--md-sys-color-primary);
   outline-offset: 2px;
   border-radius: 50%;
-}
-
-.segmented-flex {
-  flex: 1;
-  min-width: 0;
 }

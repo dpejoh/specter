@@ -78,6 +78,19 @@ mk_module oh_my_keymint "OhMyKeymint"
 set_cfg "keystore_manager" "omk"
 detect_keystore_manager
 assert_eq "detect: override=omk" "omk" "$KSM"
+touch "$MODULES_BASE/oh_my_keymint/disable"
+detect_keystore_manager
+assert_eq "detect: disabled override falls back" "trickystore" "$KSM"
+
+bootstrap
+source_libs
+mk_module tricky_store "Tricky Store"
+mk_module teesim "TEESimulator"
+touch "$MODULES_BASE/teesim/remove"
+ksm_enforce_singleton >/dev/null
+assert_file_not_exists "enforce: survivor kept when teesim is being removed" "$MODULES_BASE/tricky_store/disable"
+detect_keystore_manager
+assert_eq "detect: teesim being removed -> trickystore" "trickystore" "$KSM"
 
 bootstrap
 source_libs
@@ -354,11 +367,13 @@ cat > "$TEESIM_CONFIG" << 'EOF'
 }
 EOF
 detect_keystore_manager
-ksm_set_mode patch
-assert_eq "teesim: mode on default" "patch" "$(ksm_get_mode)"
+printf '<AndroidAttestation/>\n' > "$TEESIM_KEYBOX"
+set_mode() { _teesim_edit "$TEESIM_CONFIG" edit-profile default "{\"mode\":\"$1\"}"; }
+set_mode patch
+assert_contains "teesim: mode on default" "$(cat "$TEESIM_CONFIG")" '"mode": "patch"'
 assert_not_contains "teesim: no specter profile" "$(cat "$TEESIM_CONFIG")" '"specter"'
 _before_set=$(ksm_get_security_patch) || _before_set=""
-assert_eq "teesim: sentinel boot not a date" "" "$_before_set"
+assert_eq "teesim: date template read" "YYYY-MM-05" "$_before_set"
 ksm_set_security_patch "2026-03-05"
 assert_eq "teesim: patch on default" "2026-03-05" "$(ksm_get_security_patch)"
 printf 'android\ncom.google.android.gms!\ncom.new.app\n' > "$TEST_ROOT/staging_teesim.txt"
@@ -374,10 +389,8 @@ assert_not_contains "teesim: vending removed" "$(ksm_read_targets)" "com.android
 ksm_set_security_patch "2026-06-05"
 assert_eq "teesim: patch" "2026-06-05" "$(ksm_get_security_patch)"
 assert_contains "teesim: system YYYY-MM" "$(cat "$TEESIM_CONFIG")" '"system": "2026-06"'
-ksm_set_mode generation
-assert_eq "teesim: mode set" "generation" "$(ksm_get_mode)"
 printf '%s\n' '{"version":1,"profiles":{"default":{"keybox":"keybox.xml","mode":"patch","patchLevel":{"system":"today","vendor":"YYYY-MM-05","boot":"YYYY-MM-05"},"osVersion":"","brand":"","device":"","product":"","manufacturer":"","model":"","serial":"","imei":"","meid":"","imei2":"","apps":["com.google.android.gms"]},"specter":{"keybox":"keybox.xml","mode":"patch","patchLevel":{"system":"today","vendor":"YYYY-MM-05","boot":"YYYY-MM-05"},"osVersion":"","brand":"","device":"","product":"","manufacturer":"","model":"","serial":"","imei":"","meid":"","imei2":"","apps":["com.eltavine.duckdetector"]}}}' > "$TEESIM_CONFIG"
-ksm_set_mode generation
+set_mode generation
 assert_contains "teesim: mode set on default" "$(cat "$TEESIM_CONFIG")" '"mode": "generation"'
 assert_contains "teesim: other profile mode kept" "$(cat "$TEESIM_CONFIG")" '"mode": "patch"'
 
@@ -403,10 +416,10 @@ cat > "$MODULES_BASE/teesim/config.default.json" << 'EOF'
 }
 EOF
 rm -f "$TEESIM_CONFIG"
-_teesim_repair_config "$TEESIM_CONFIG"
+set_mode patch
 assert_contains "teesim repair: missing→seed" "$(ksm_read_targets)" "com.google.android.gms"
 printf '%s\n' '{"version":1,"profiles":{"other":{"keybox":"keybox.xml","mode":"generation","patchLevel":{"system":"today","vendor":"YYYY-MM-05","boot":"YYYY-MM-05"},"osVersion":"","brand":"","device":"","product":"","manufacturer":"","model":"","serial":"","imei":"","meid":"","imei2":"","apps":["com.example.app"]}}}' > "$TEESIM_CONFIG"
-_teesim_repair_config "$TEESIM_CONFIG"
+set_mode patch
 assert_contains "teesim repair: default restored" "$(cat "$TEESIM_CONFIG")" '"default"'
 assert_contains "teesim repair: other kept" "$(cat "$TEESIM_CONFIG")" '"other"'
 assert_contains "teesim repair: seed apps" "$(ksm_read_targets)" "com.android.vending"

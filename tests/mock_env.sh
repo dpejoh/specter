@@ -88,6 +88,20 @@ echo "FIND $*" >> "$LOGS_DIR/find.log"
 echo "$*" | grep -q "install-recovery.sh" && [ -f "$MOCK_DIR/fake_recovery" ] && echo "$MOCK_DIR/fake_recovery"
 MOCK
   chmod +x "$BIN_DIR/find"
+
+  cat > "$BIN_DIR/app_process" << 'MOCK'
+#!/bin/sh
+shift
+exec "$TEST_JAVA" -cp "$TEST_CLASSPATH" "$@"
+MOCK
+  chmod +x "$BIN_DIR/app_process"
+
+  # Android root shells use BusyBox awk, which is stricter than gawk.
+  if command -v busybox >/dev/null; then
+    printf '#!/bin/sh\nexec busybox awk "$@"\n' > "$BIN_DIR/awk"
+    chmod +x "$BIN_DIR/awk"
+  fi
+  PACKAGES_LIST="$TEST_ROOT/packages.list"; export PACKAGES_LIST
 }
 
 source_libs() {

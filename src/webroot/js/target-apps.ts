@@ -2,9 +2,12 @@ import { exec, spawnCommand, getModuleDir } from './bridge.js';
 import { cfgGet } from './cfg.js';
 import { shellEscape, fetchJson } from './utils.js';
 import { API_URLS } from './constants.js';
+import { t } from './i18n.js';
+import { showToast } from './toast.js';
 import type { KeystoreManagerJson } from './types.js';
-import { openTeesimModeDialog, openModeSubpage, openRegenerateDialog } from './target-apps-dialogs.js';
+import { openModeSubpage, openRegenerateDialog } from './target-apps-dialogs.js';
 import type { TargetDialogsContext } from './target-apps-dialogs.js';
+import { openTeesimProfiles } from './teesim-profiles.js';
 import {
   importDenylistAction,
   openAppListPage,
@@ -17,6 +20,7 @@ import {
   type AppListPageContext,
 } from './app-list-page.js';
 import {
+  mergeListEdits,
   nextCyclic,
   parseSuffixedList,
   serializeSuffixedSelection,
@@ -67,16 +71,16 @@ function targetScript(): string {
   return shellEscape(moddir + '/features/target.sh');
 }
 
-async function readTargetList(): Promise<string> {
-  const { stdout, code, stderr } = await spawnCommand(`sh ${targetScript()} --list-raw`);
+async function readTargetList(profile: string): Promise<string> {
+  const { stdout, code, stderr } = await spawnCommand(`sh ${targetScript()} --list-raw ${shellEscape(profile)}`);
   if (code !== 0) throw new Error(stderr || 'failed to read target list');
   return stdout || '';
 }
 
-async function writeTargetList(content: string): Promise<void> {
+async function writeTargetList(content: string, profile: string): Promise<void> {
   const staging = `${specterDir()}/.target_staging`;
   await stageContent(staging, content, 'target list');
-  const committed = await spawnCommand(`sh ${targetScript()} --set ${shellEscape(staging)}`);
+  const committed = await spawnCommand(`sh ${targetScript()} --set ${shellEscape(staging)} ${shellEscape(profile)}`);
   if (committed.code !== 0) throw new Error(committed.stderr || 'failed to commit target list');
   await spawnCommand(`rm -f ${shellEscape(staging)}`);
 }
@@ -128,6 +132,31 @@ function dialogsContext(ctx: AppListPageContext): TargetDialogsContext {
 }
 
 export function createTargetAdapter(): AppListPageAdapter {
+  let profile = 'default';
+  let requestedProfile = profile;
+  let loaded = '';
+
+  async function showProfile(ctx: AppListPageContext, name: string): Promise<void> {
+    const applyBtn = ctx.overlay.querySelector('#ta-apply') as HTMLElement & { disabled: boolean };
+    applyBtn.disabled = true;
+    requestedProfile = name;
+    await ctx.refresh();
+    applyBtn.disabled = false;
+    if (profile !== name) {
+      requestedProfile = profile;
+      showToast(t('ta_load_error', 'Failed to load apps'), { icon: 'error', type: 'error', autoCloseDelay: 3000 });
+      return;
+    }
+
+    const isDefault = name === 'default';
+    const title = t('ta_title', 'App Targeting');
+    ctx.labels.primaryTitle = isDefault
+      ? { key: 'ta_title', fallback: 'App Targeting' }
+      : { key: '', fallback: `${title}: ${name}` };
+    ctx.elements.titleEl.textContent = ctx.t(ctx.labels.primaryTitle);
+    (ctx.overlay.querySelector('#ta-regenerate') as HTMLElement).hidden = !isDefault;
+  }
+
   return {
     overlay: {
       className: 'ta-overlay',
@@ -191,9 +220,17 @@ export function createTargetAdapter(): AppListPageAdapter {
       importState: ctx => ctx.mode === 'blacklist' ? 'blacklisted' : 'bare',
     },
     source: {
-      read: readTargetList,
-      writeMain: writeTargetList,
-      parse: (raw, ctx) => parseSuffixedList(raw, ctx.supportsPerAppMode),
+      read: () => readTargetList(requestedProfile),
+      writeMain: async content => {
+        const current = await readTargetList(profile);
+        await writeTargetList(mergeListEdits(loaded, content, current), profile);
+        loaded = content;
+      },
+      parse: (raw, ctx) => {
+        profile = requestedProfile;
+        loaded = raw;
+        return parseSuffixedList(raw, ctx.supportsPerAppMode);
+      },
       serializeMain: (apps, ctx) => serializeSuffixedSelection(apps, ctx.supportsPerAppMode),
       linePackage: line => line.replace(/[!?]$/, ''),
       mainListName: 'target list',
@@ -243,7 +280,7 @@ export function createTargetAdapter(): AppListPageAdapter {
       const headline = modeItem.querySelector('[slot="headline"]');
       if (headline) {
         headline.textContent = ctx.ksmFormat === 'json'
-          ? ctx.t({ key: 'ta_teesim_mode_title', fallback: 'Operation Mode' })
+          ? ctx.t({ key: 'ta_profiles', fallback: 'Profiles' })
           : ctx.t({ key: 'ta_mode_menu', fallback: 'Default Mode' });
       }
       if (!modeItem.hidden && ctx.ksmFormat === 'json') {
@@ -262,8 +299,13 @@ export function createTargetAdapter(): AppListPageAdapter {
       'ta-deselect-all': deselectAllAction,
       'ta-mode': ctx => {
         ctx.closeMenu();
-        if (ctx.ksmFormat === 'json') openTeesimModeDialog();
-        else if (ctx.supportsPerAppMode) void openModeSubpage(dialogsContext(ctx));
+        if (ctx.ksmFormat === 'json') {
+          if (ctx.mode === 'blacklist') toggleModeAction(ctx);
+          void openTeesimProfiles({
+            getProfile: () => profile,
+            setProfile: name => void showProfile(ctx, name),
+          });
+        } else if (ctx.supportsPerAppMode) void openModeSubpage(dialogsContext(ctx));
       },
       'ta-regenerate': ctx => {
         ctx.closeMenu();

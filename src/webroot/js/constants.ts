@@ -45,7 +45,7 @@ export const FEATURE_I18N_KEYS: Record<string, string> = {
   boot_hash: 'control_toggle_boot_hash',
   security_patch: 'control_toggle_action_security_patch',
   target: 'control_toggle_action_target',
-  teesim_mode: 'ta_teesim_mode_title',
+  teesim_profiles: 'ta_profiles',
 };
 
 export function defaultSecurityPatch(): string {

@@ -50,12 +50,7 @@ _is_intentional_spoofed_patch() {
         auto|latest) return 0 ;;
       esac
       ;;
-    json)
-      # TEESimulator WebUI patch tokens — never clobber them.
-      case "$1" in
-        today|no|harvested|system_property) return 0 ;;
-      esac
-      ;;
+    json) return 0 ;;
   esac
   return 1
 }
@@ -63,6 +58,7 @@ _is_intentional_spoofed_patch() {
 _synthetic_patch_value() {
   case "$KSM_FORMAT" in
     toml) printf 'latest' ;;
+    json) printf 'YYYY-MM-05' ;;
     *) _compute_fallback_patch ;;
   esac
 }
@@ -165,11 +161,10 @@ case "${1:-}" in
     exit 0
     ;;
   --set)
-    case "${2:-}" in
-      [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;;
-      auto|latest)
-        [ "$KSM_FORMAT" = "toml" ] || die "security_patch.sh --set requires a YYYY-MM-DD date"
-        ;;
+    case "$KSM_FORMAT:${2:-}" in
+      *:[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;;
+      toml:auto|toml:latest) ;;
+      json:?*) ;; # TeesimConfig checks the value
       *) die "security_patch.sh --set requires a YYYY-MM-DD date" ;;
     esac
     ksm_available || die "No keystore manager (Tricky Store / TEESimulator / OhMyKeymint) data directory found"

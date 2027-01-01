@@ -9,6 +9,22 @@ _conflict_detect() {
   esac
 }
 
+_conflict_active() {
+  _conflict_detect "$1" && [ ! -f "$MODULES_BASE/$1/disable" ] && [ ! -f "$MODULES_BASE/$1/remove" ]
+}
+
+# TEESimulator's WebUI needs KernelSU or APatch, so on Magisk Specter is the only UI.
+_passive_default_priority() {
+  [ "$1" = "teesim" ] || { echo priority_module; return; }
+  [ -n "$ROOT_SOL" ] || detect_root_solution
+  [ "$ROOT_SOL" = "magisk" ] && echo priority_specter || echo priority_module
+}
+
+_passive_priority() {
+  _pp_stored=$(cfg_get "conflict_$1" "")
+  [ -n "$_pp_stored" ] && echo "$_pp_stored" || _passive_default_priority "$1"
+}
+
 _conflict_rename_bak() {
   [ -f "$1" ] && [ ! -f "$1.bak" ] && mv "$1" "$1.bak" 2>/dev/null && grep -qxF "$1" "$CONFLICT_BACKUP_FILE" 2>/dev/null || echo "$1" >> "$CONFLICT_BACKUP_FILE" 2>/dev/null || true
 }
@@ -70,8 +86,9 @@ _resolve_moderate() {
 
 _resolve_passive() {
   if [ ! -f "$CONFIG_DIR/val/conflict_$1.val" ]; then
-    cfg_set "conflict_$1" "priority_module"
-    log_i "CONFLICT" "$2: partial overlap, defaulting to Module priority"
+    _rp_choice=$(_passive_default_priority "$1")
+    cfg_set "conflict_$1" "$_rp_choice"
+    log_i "CONFLICT" "$2: partial overlap, defaulting to $_rp_choice"
   fi
 }
 
@@ -113,9 +130,9 @@ _conflict_claimed() {
   while IFS='|' read -r _cc_id _cc_name _cc_type _cc_features _cc_scripts; do
     case "$_cc_id" in ''|\#*) continue ;; esac
     [ "$_cc_type" != "passive" ] && continue
-    _conflict_detect "$_cc_id" || continue
+    _conflict_active "$_cc_id" || continue
     case ",$_cc_features," in *,"$_cc_feature",*) ;; *) continue ;; esac
-    [ "$(cfg_get "conflict_$_cc_id" "priority_module")" = "priority_module" ] && return 0
+    [ "$(_passive_priority "$_cc_id")" = "priority_module" ] && return 0
   done < "$CONFLICT_LIST"
 
   return 1
@@ -127,9 +144,9 @@ conflict_status_json() {
   while IFS='|' read -r _cs_id _cs_name _cs_type _cs_features _cs_scripts; do
     case "$_cs_id" in ''|\#*) continue ;; esac
     [ "$_cs_type" = "passive" ] || continue
-    _conflict_detect "$_cs_id" || continue
+    _conflict_active "$_cs_id" || continue
     [ "$_cs_first" -eq 0 ] && printf ',' || _cs_first=0
-    _cs_choice=$(cfg_get "conflict_$_cs_id" "priority_specter")
+    _cs_choice=$(_passive_priority "$_cs_id")
     printf '{"key":"%s","friendlyName":"%s","detected":true,"prioritySpecter":%s,"type":"%s","features":"%s"}' \
       "$_cs_id" "$_cs_name" "$([ "$_cs_choice" = "priority_specter" ] && echo true || echo false)" "$_cs_type" "$_cs_features"
   done < "$CONFLICT_LIST"

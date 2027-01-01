@@ -1,0 +1,28 @@
+name: TEESimulator canary
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 6 * * 1"
+  pull_request:
+    paths:
+      - ".github/workflows/teesim-canary.yml"
+      - "deps/apk/app/src/main/java/com/dpejoh/specter/TeesimConfig.java"
+      - "src/lib/keystore.sh"
+      - "src/lib/teesim.sh"
+      - "tests/teesim_canary/**"
+
+jobs:
+  config:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check out TEESimulator
+        uses: actions/checkout@v7
+        with:
+          repository: JingMatrix/TEESimulator
+          path: TEESimulator
+
+      - name: Check Specter's config.json with canary
+        run: bash tests/teesim_canary/check.sh TEESimulator

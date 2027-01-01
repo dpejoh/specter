@@ -13,3 +13,4 @@ web/note_modules
 web/The best setup.md
 web/docs/.vitepress/dist/
 web/docs/.vitepress/cache/
+tests/.cache/

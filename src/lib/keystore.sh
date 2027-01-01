@@ -15,24 +15,29 @@
 # Feature scripts and the WebUI consume only this contract; nothing outside
 # this file (plus the per-format helpers) knows backend-specific paths.
 
-_ksm_auto_pick() {
-  if module_enabled teesim >/dev/null; then
+_ksm_pick() {
+  _kp_override=$(cfg_get keystore_manager auto 2>/dev/null)
+  case "$_kp_override" in
+    teesim) _kp_module=teesim ;;
+    trickystore) _kp_module=tricky_store ;;
+    omk) _kp_module="${OMK_MODULE##*/}" ;;
+    *) _kp_module="" ;;
+  esac
+
+  if [ -n "$_kp_module" ] && module_enabled "$_kp_module" >/dev/null; then
+    printf '%s\n' "$_kp_override"
+  elif module_enabled teesim >/dev/null; then
     printf '%s\n' teesim
   elif module_enabled tricky_store >/dev/null; then
     printf '%s\n' trickystore
   elif module_enabled "${OMK_MODULE##*/}" >/dev/null; then
     printf '%s\n' omk
   fi
+  unset _kp_override _kp_module
 }
 
 ksm_enforce_singleton() {
-  _kes_w=""
-  case "$(cfg_get keystore_manager auto 2>/dev/null)" in
-    teesim) module_enabled teesim >/dev/null && _kes_w=teesim ;;
-    trickystore) module_enabled tricky_store >/dev/null && _kes_w=trickystore ;;
-    omk) module_enabled "${OMK_MODULE##*/}" >/dev/null && _kes_w=omk ;;
-  esac
-  [ -n "$_kes_w" ] || _kes_w=$(_ksm_auto_pick)
+  _kes_w=$(_ksm_pick)
   [ -n "$_kes_w" ] || { unset _kes_w; return 0; }
 
   if [ "$_kes_w" != teesim ] && module_enabled teesim >/dev/null; then
@@ -54,14 +59,8 @@ ksm_enforce_singleton() {
 }
 
 detect_keystore_manager() {
-  _dkm_override=$(cfg_get keystore_manager auto 2>/dev/null)
-  case "$_dkm_override" in
-    trickystore|teesim|omk) KSM=$_dkm_override ;;
-    *)
-      KSM=$(_ksm_auto_pick)
-      [ -n "$KSM" ] || KSM=none
-      ;;
-  esac
+  KSM=$(_ksm_pick)
+  [ -n "$KSM" ] || KSM=none
 
   case "$KSM" in
     trickystore)
@@ -85,7 +84,7 @@ detect_keystore_manager() {
       KSM_NAME=$(_teesim_prop)
       [ -n "$KSM_NAME" ] || KSM_NAME="TEESimulator"
       KSM_DIR="$TEESIM_DIR"
-      KSM_KEYBOX="$TEESIM_KEYBOX"
+      KSM_KEYBOX=$(_teesim_keybox_path)
       KSM_TARGETS="$TEESIM_CONFIG"
       KSM_CONFIG="$TEESIM_CONFIG"
       KSM_FORMAT="json"
@@ -112,7 +111,6 @@ detect_keystore_manager() {
   esac
 
   export KSM KSM_NAME KSM_DIR KSM_KEYBOX KSM_TARGETS KSM_CONFIG KSM_FORMAT KSM_PER_APP_MODES
-  unset _dkm_override
 }
 
 ksm_available() {
@@ -285,8 +283,7 @@ ksm_commit_targets() {
 # Commit a desired flat package list (one per line, optional !/? suffix) while
 # preserving configuration the flat list cannot express:
 #  - txt: [name.xml] keybox scoping sections and their member packages
-#  - json: non-default TEESimulator profiles (only the default profile's apps
-#    are managed; ksm_read_targets_raw already returns default-only)
+#  - json: the other TEESimulator profiles ($2 names the one to write)
 #  - toml: no sections, same as ksm_commit_targets
 ksm_commit_targets_merge() {
   _kcm_src="$1"
@@ -299,7 +296,7 @@ ksm_commit_targets_merge() {
         ksm_commit_targets "$_kcm_src" || { unset _kcm_src; return 1; }
       fi
       ;;
-    json) _teesim_commit_apps "$KSM_TARGETS" "$_kcm_src" || { unset _kcm_src; return 1; } ;;
+    json) _teesim_commit_apps "$KSM_TARGETS" "$_kcm_src" "${2:-default}" || { unset _kcm_src; return 1; } ;;
     toml) ksm_commit_targets "$_kcm_src" || { unset _kcm_src; return 1; } ;;
   esac
   unset _kcm_src
@@ -447,20 +444,6 @@ ksm_set_security_patch() {
   unset _ksp_date
 }
 
-ksm_get_mode() {
-  case "$KSM_FORMAT" in
-    json) _teesim_get_mode "$KSM_TARGETS" ;;
-    *) printf '' ;;
-  esac
-}
-
-ksm_set_mode() {
-  case "$KSM_FORMAT" in
-    json) _teesim_set_mode "$KSM_TARGETS" "$1" ;;
-    *) return 1 ;;
-  esac
-}
-
 ksm_get_trust_field() {
   _kgt_key="$1"
   case "$KSM_FORMAT" in
@@ -523,7 +506,7 @@ ksm_install_keybox() {
       else
         mv "$_kik_src" "$KSM_KEYBOX" || { unset _kik_src _kik_mode; return 1; }
       fi
-      _teesim_ensure_keybox_field "$TEESIM_CONFIG" || {
+      _teesim_set_keybox "$TEESIM_CONFIG" "${KSM_KEYBOX##*/}" || {
         unset _kik_src _kik_mode
         return 1
       }

@@ -33,13 +33,7 @@ export function showConfirm(title: string, message: string, options: ConfirmOpti
   const { variant = 'normal', confirmLabel, cancelLabel } = options;
   const isDanger = variant === 'danger';
   return new Promise(resolve => {
-    let settled = false;
-    const settle = (value: boolean) => {
-      if (settled) return;
-      settled = true;
-      resolve(value);
-    };
-
+    let confirmed = false;
     const dialog = showDialog(
       escapeHtml(title),
       `<p class="danger-dialog-msg">${escapeHtml(message)}</p>`,
@@ -47,11 +41,12 @@ export function showConfirm(title: string, message: string, options: ConfirmOpti
        <md-filled-button id="dialog-confirm"${isDanger ? ' class="danger-dialog-confirm"' : ''}>${escapeHtml(confirmLabel || (isDanger ? (getTranslation('danger_confirm') || 'Proceed') : (getTranslation('dialog_confirm') || 'OK')))}</md-filled-button>`
     );
 
-    dialog.querySelector('#dialog-cancel')!.addEventListener('click', () => { settle(false); dialog.close(); });
-    dialog.querySelector('#dialog-confirm')!.addEventListener('click', () => { settle(true); dialog.close(); });
-    // Escape and scrim click must settle the promise too.
-    dialog.addEventListener('cancel', () => settle(false));
-    dialog.addEventListener('closed', () => settle(false));
+    dialog.querySelector('#dialog-cancel')!.addEventListener('click', () => dialog.close());
+    dialog.querySelector('#dialog-confirm')!.addEventListener('click', () => { confirmed = true; dialog.close(); });
+    // A repeated Escape fires `cancel` without `closed`.
+    dialog.addEventListener('cancel', () => resolve(false));
+    // Callers may navigate back next, which only closes the dialog while it is still on screen.
+    dialog.addEventListener('closed', () => resolve(confirmed));
   });
 }
 

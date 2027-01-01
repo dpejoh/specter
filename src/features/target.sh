@@ -29,12 +29,24 @@ esac
 detect_keystore_manager
 ksm_available || die "No keystore manager (Tricky Store / TEESimulator / OhMyKeymint) data directory found"
 
+# --list-raw [PROFILE] and --set FILE [PROFILE] can name a TEESimulator profile.
+_profile=default
+case "${1:-}" in
+  --list-raw) _profile="${2:-default}" ;;
+  --set) _profile="${3:-default}" ;;
+esac
+[ "$_profile" = default ] || [ "$KSM" = teesim ] || die "$KSM has no profiles"
+
 case "${1:-}" in
   --list)
     ksm_read_targets
     exit 0
     ;;
   --list-raw)
+    if [ "$_profile" != default ]; then
+      _teesim_read_apps "$KSM_TARGETS" "$_profile" | _ksm_filter_pkgs
+      exit 0
+    fi
     # Preserve !/? for the WebUI; drop [section] headers (not packages).
     ksm_read_targets_raw | grep -v '^[[:space:]]*\[' || true
     exit 0
@@ -49,6 +61,7 @@ case "${1:-}" in
   --set)
     [ -n "${2:-}" ] && [ -f "$2" ] || die "target.sh --set requires an existing file argument"
     _set_out="$SPECTER_DIR/.target_set.$$"
+    [ "$_profile" = default ] || FIXED_TARGETS=""
 
     awk -v fixed_str="$FIXED_TARGETS" '
       BEGIN {
@@ -77,7 +90,7 @@ case "${1:-}" in
     ' "$2" > "$_set_out"
 
     _filter_blacklist "$_set_out"
-    if ksm_commit_targets_merge "$_set_out"; then
+    if ksm_commit_targets_merge "$_set_out" "$_profile"; then
       rm -f "$2" "$_set_out"
     else
       rm -f "$_set_out"

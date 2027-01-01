@@ -39,6 +39,9 @@ jobs:
           # moving target and its download broke the run on 2026-11-08.
           version: "v0.11.0"
 
+      - name: Install BusyBox for the shell tests
+        run: sudo apt-get update && sudo apt-get install -y busybox
+
       - name: Run shell tests
         run: bash tests/run.sh
 
