@@ -21,8 +21,10 @@ INFO_PATH="${SPECTER_KEYBOX_INFO:-$MODDIR/../webroot/json/keybox_info.json}"
 if [ "${1:-}" = "--if-needed" ] &&
    [ -f "$INFO_PATH" ] && [ -f "$KEYBOX_FILE" ] && [ "$INFO_PATH" -nt "$KEYBOX_FILE" ] &&
    grep -q '"installed": true' "$INFO_PATH" &&
+   ! grep -Eq '"aosp"[[:space:]]*:[[:space:]]*true' "$INFO_PATH" &&
    ! grep -q '"revoked": true' "$INFO_PATH" &&
    ! grep -q '"expired": true' "$INFO_PATH" &&
+   ! keybox_is_aosp "$KEYBOX_FILE" &&
    [ "$(keybox_cert_validity "$KEYBOX_FILE")" = "valid" ] &&
    ! keybox_rkp_expired "$(tr -d '\n' < "$INFO_PATH" 2>/dev/null || true)"; then
   log_i "KEYBOX_INFO" "Keybox info is current, skipping refresh"
@@ -33,6 +35,7 @@ fi
 ensure_dir "$(dirname "$INFO_PATH")"
 
 _installed=false
+_aosp=false
 _source=""
 _source_version=""
 _text=""
@@ -82,7 +85,19 @@ if [ -f "$KEYBOX_FILE" ]; then
 
   _is_private_val=$(cat "$CONFIG_DIR/val/keybox_private.val" 2>/dev/null || echo "false")
   [ -z "$_is_private_val" ] && _is_private_val="false"
-  if [ "$_is_private_val" = "true" ]; then
+  if keybox_is_aosp "$KEYBOX_FILE"; then
+    _aosp=true
+    _source="AOSP"
+    _text="Default keybox"
+    _up_to_date=false
+    log_w "KEYBOX_INFO" "AOSP default keybox detected"
+    if _serial=$(decode_keybox_serial "$KEYBOX_FILE"); then
+      _apply_google_revocation "$_serial"
+      if [ "$_revoked" = "true" ] || [ "$_softbanned" = "true" ]; then
+        log_w "KEYBOX_INFO" "Revocation status: ${_revocation_status:-unknown}"
+      fi
+    fi
+  elif [ "$_is_private_val" = "true" ]; then
     _source="Private"
     _text="Keybox"
     _up_to_date=true
@@ -198,6 +213,7 @@ _expires_json="null"
 cat <<EOF > "$INFO_PATH"
 {
   "installed": $_installed,
+  "aosp": $_aosp,
   "source": "$_esc_source",
   "source_version": "$_esc_source_version",
   "text": "$_esc_text",
@@ -227,6 +243,8 @@ if [ "$_installed" = "true" ]; then
     log_w "KEYBOX_INFO" "Keybox is revoked (${_revocation_source:-unknown}${_revocation_reason:+: $_revocation_reason})"
   elif [ "$_expired" = "true" ]; then
     log_w "KEYBOX_INFO" "Keybox is expired (${_expires_at:-no X.509 expiry date})"
+  elif [ "$_aosp" = "true" ]; then
+    log_w "KEYBOX_INFO" "AOSP default keybox needs replacement"
   elif [ "$_up_to_date" = "true" ]; then
     log_i "KEYBOX_INFO" "Keybox from $_source is valid and up to date"
   elif [ -n "$_source" ]; then
@@ -235,7 +253,7 @@ if [ "$_installed" = "true" ]; then
     log_i "KEYBOX_INFO" "Keybox is installed"
   fi
 fi
-unset _installed _source _source_version _text _up_to_date _latest_version _revoked _softbanned _rkp _expires_at _expires_json _expired _serial _serial_dec _history_json _entry _provider _latest_for_source _is_private_val _checked_at _revocation_status _revocation_reason _revocation_source _revocation_checked_at _file_path _file_size _file_modified _cat_rev_status _esc_source _esc_source_version _esc_text _esc_latest _esc_serial _esc_checked _esc_rev_status _esc_rev_reason _esc_rev_source _esc_rev_checked _esc_file_path _esc_file_modified _esc_expires
+unset _installed _aosp _source _source_version _text _up_to_date _latest_version _revoked _softbanned _rkp _expires_at _expires_json _expired _serial _serial_dec _history_json _entry _provider _latest_for_source _is_private_val _checked_at _revocation_status _revocation_reason _revocation_source _revocation_checked_at _file_path _file_size _file_modified _cat_rev_status _esc_source _esc_source_version _esc_text _esc_latest _esc_serial _esc_checked _esc_rev_status _esc_rev_reason _esc_rev_source _esc_rev_checked _esc_file_path _esc_file_modified _esc_expires
 log_i "KEYBOX_INFO" "Keybox info check complete"
 write_webui_state
 exit 0

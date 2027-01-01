@@ -23,7 +23,7 @@ export function openRomFingerprintDialog() {
           {
             id: 'rf-hexpatch',
             key: 'toggle_rom_fingerprint_names',
-            defaultVal: '1',
+            defaultVal: '0',
             title: t('rom_fingerprint_hexpatch', 'Delete ROM Prop Traces'),
             description: t('rom_fingerprint_hexpatch_desc', 'Delete build props containing known ROM names (Lineage, crDroid, PixelOS, etc.)'),
           },

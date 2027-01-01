@@ -44,4 +44,41 @@ unset MAGISK_VER_CODE
 detect_root_solution
 assert_eq "fallback: Magisk via resetprop" "magisk" "$ROOT_SOL"
 
+# --- _zygisk_variant ---
+bootstrap
+source_libs
+assert_eq "zygisk: none when no modules present" "" "$(_zygisk_variant)"
+
+# Consumer module with zygisk/*.so and "Zygisk" in name must not false-positive.
+mkdir -p "$MODULES_BASE/zygisk_lsposed/zygisk"
+printf 'name=Zygisk - LSPosed\n' > "$MODULES_BASE/zygisk_lsposed/module.prop"
+: > "$MODULES_BASE/zygisk_lsposed/zygisk/arm64-v8a.so"
+assert_eq "zygisk: ignores Zygisk consumer modules" "" "$(_zygisk_variant)"
+
+mkdir -p "$MODULES_BASE/zygisksu/lib"
+printf 'name=Zygisk Next\n' > "$MODULES_BASE/zygisksu/module.prop"
+: > "$MODULES_BASE/zygisksu/lib/libzygisk.so"
+assert_eq "zygisk: detects lib/libzygisk.so (32-bit layout)" "Zygisk Next" "$(_zygisk_variant)"
+
+# Module queued for removal is ignored.
+: > "$MODULES_BASE/zygisksu/remove"
+assert_eq "zygisk: ignores module marked for removal" "" "$(_zygisk_variant)"
+rm -rf "$MODULES_BASE/zygisksu"
+
+mkdir -p "${MODULES_BASE}_update/rezygisk/bin"
+printf 'name=ReZygisk\n' > "${MODULES_BASE}_update/rezygisk/module.prop"
+: > "${MODULES_BASE}_update/rezygisk/bin/zygisk-ptrace64"
+assert_eq "zygisk: detects staged modules_update bin/zygisk-ptrace64" "ReZygisk" "$(_zygisk_variant)"
+rm -rf "${MODULES_BASE}_update/rezygisk"
+
+mkdir -p "$MODULES_BASE/custom_fork/bin"
+printf 'name=Custom Zygisk\n' > "$MODULES_BASE/custom_fork/module.prop"
+: > "$MODULES_BASE/custom_fork/bin/zygiskd64"
+assert_eq "zygisk: detects unknown fork via bin/zygiskd64" "Custom Zygisk" "$(_zygisk_variant)"
+rm -rf "$MODULES_BASE/custom_fork"
+
+mkdir -p "$MODULES_BASE/nyazygisk"
+printf 'name=NyaZygisk\n' > "$MODULES_BASE/nyazygisk/module.prop"
+assert_eq "zygisk: detects known provider id fallback (nyazygisk)" "NyaZygisk" "$(_zygisk_variant)"
+
 done_testing

@@ -124,6 +124,22 @@ describe('keybox details page', () => {
     expect(state.host?.querySelector('#keybox-info-install')).toBeNull();
   });
 
+  it('flags the AOSP default keybox as unhealthy and offers replacement', async () => {
+    state.keybox = {
+      ...activeKeybox,
+      aosp: true,
+      source: 'AOSP',
+      text: 'Default keybox',
+    };
+    state.watch.mockResolvedValue(state.keybox);
+
+    await openKeyboxInfoPage();
+
+    expect(row('Status')).toMatchObject({ value: 'AOSP keybox' });
+    expect(row('Provider')).toMatchObject({ value: 'AOSP' });
+    expect(state.host?.querySelector('#keybox-info-install')).toBeTruthy();
+  });
+
   it('shows one health status instead of a separate revocation row', async () => {
     state.keybox = activeKeybox;
     state.watch.mockResolvedValue(activeKeybox);

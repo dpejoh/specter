@@ -13,6 +13,13 @@ mk_module playintegrityfix "Play Integrity Fork"
 assert_eq "fork reads its own file first" "$PIF_DIR/custom.pif.prop" "$(pif_prop_candidates | sed -n 1p)"
 assert_eq "fork keeps legacy file as fallback" "/data/adb/pif.prop" "$(pif_prop_candidates | sed -n 2p)"
 
+# Fork renamed its module id to playintegrityfork
+assert_eq "legacy id when only playintegrityfix exists" "playintegrityfix" "$(pif_module_id)"
+mk_module playintegrityfork "Play Integrity Fork"
+assert_eq "fork id preferred when present" "playintegrityfork" "$(pif_module_id)"
+assert_eq "_pif_prop detects fork id" "Play Integrity Fork" "$(_pif_prop)"
+rm -rf "$MODULES_BASE/playintegrityfork"
+
 _dupes=$(pif_prop_candidates | sort | uniq -d | wc -l | tr -d ' ')
 assert_eq "no duplicate candidates" "0" "$_dupes"
 

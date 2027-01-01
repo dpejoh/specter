@@ -34,7 +34,7 @@ describe('ROM and build cleanup subpage', () => {
     expect(items).toHaveLength(5);
     expect(items.map(item => item.id)).toEqual(['rf-hexpatch', 'rf-crom', 'rf-prefix', 'rf-pif', 'rf-spoof']);
     expect(items).toEqual([
-      expect.objectContaining({ key: 'toggle_rom_fingerprint_names', defaultVal: '1' }),
+      expect.objectContaining({ key: 'toggle_rom_fingerprint_names', defaultVal: '0' }),
       expect.objectContaining({ key: 'toggle_custom_rom_props', defaultVal: '0' }),
       expect.objectContaining({ key: 'toggle_rom_fingerprint_prefix', defaultVal: '1' }),
       expect.objectContaining({ key: 'toggle_rom_fingerprint_pif', defaultVal: '1' }),

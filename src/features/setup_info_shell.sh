@@ -54,7 +54,7 @@ _module_id_for() {
     trickystore) printf '%s' "tricky_store" ;;
     teesim) printf '%s' "teesim" ;;
     omk) printf '%s' "${OMK_MODULE##*/}" ;;
-    pif) printf '%s' "playintegrityfix" ;;
+    pif) pif_module_id | tr -d '\n' ;;
     zygisk) printf '%s' "zygisksu" ;;
     *) printf '%s' "$1" ;;
   esac

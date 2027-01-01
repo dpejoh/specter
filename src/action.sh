@@ -131,7 +131,6 @@ _force_keybox=$(cfg_get toggle_action_force_keybox 0)
     sh "$MODDIR/features/setup_info.sh" >/dev/null 2>&1 &
   fi
 
-  [ -f "$MODDIR/module.prop.bak" ] && cp "$MODDIR/module.prop.bak" "$MODDIR/module.prop"
   . "$MODDIR/lib/desc.sh"
   refresh_module_description
 

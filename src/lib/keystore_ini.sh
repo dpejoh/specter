@@ -100,14 +100,7 @@ _ini_set_patch() (
   case "$2" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;; *) return 1 ;; esac
   _ini_boot=$(printf '%s' "$2" | tr -d '-')
   _ini_os=$(printf '%s' "$_ini_boot" | cut -c 1-6)
-  _ini_vendor=$(getprop ro.vendor.build.security_patch 2>/dev/null) || _ini_vendor=""
-  if [ -z "$_ini_vendor" ] && [ -f /vendor/build.prop ]; then
-    _ini_vendor=$(sed -n 's/^ro.vendor.build.security_patch=//p' /vendor/build.prop | head -1 | tr -d '[:space:]')
-  fi
-  case "$_ini_vendor" in
-    [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) _ini_vendor=$(printf '%s' "$_ini_vendor" | tr -d '-') ;;
-    *) _ini_vendor="$_ini_boot" ;;
-  esac
+  _ini_vendor=$(_ksm_resolve_vendor_patch "$2" | tr -d '-')
   _ini_tmp="$1.patch.$$"
   trap 'rm -f "$_ini_tmp"' 0
   awk -v os="$_ini_os" -v boot="$_ini_boot" -v vendor="$_ini_vendor" '

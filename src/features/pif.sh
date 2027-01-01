@@ -6,7 +6,7 @@ MODDIR=${0%/*}
 
 log_i "PIF" "Starting PIF fingerprint update"
 
-: "${PIF_DIR:=$MODULES_BASE/playintegrityfix}"
+: "${PIF_DIR:=$MODULES_BASE/$(pif_module_id)}"
 
 if [ ! -d "$PIF_DIR" ] || [ ! -f "$PIF_DIR/module.prop" ]; then
   log_e "PIF" "Play Integrity Fix not found at $PIF_DIR"

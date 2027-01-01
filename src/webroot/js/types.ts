@@ -12,6 +12,7 @@ export interface InfoJson { android?: string; kernel?: string; root?: string; ro
 
 export interface KeyboxInfoJson {
   installed: boolean;
+  aosp?: boolean;
   source?: string;
   source_version?: string;
   text?: string;

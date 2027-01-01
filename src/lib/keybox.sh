@@ -99,6 +99,22 @@ keybox_cert_validity() {
   )
 }
 
+# True when FILE is the standard AOSP software-attestation keybox shipped as
+# the default template by keystore backends (Tricky Store, TEESimulator,
+# OhMyKeymint). Its certificates are valid and unrevoked, but it is not a
+# usable hardware keybox. Match the fixed AOSP key material after stripping
+# whitespace so reformatted copies are still detected.
+keybox_is_aosp() {
+  _kia_file="$1"
+  [ -f "$_kia_file" ] || { unset _kia_file; return 1; }
+  if tr -d '[:space:]' < "$_kia_file" 2>/dev/null | grep -F 'MHcCAQEEICHghkMqFRmEWc82OlD8FMnarfk19SfC39ceTW28QuVEoAoGCCqGSM49' >/dev/null; then
+    unset _kia_file
+    return 0
+  fi
+  unset _kia_file
+  return 1
+}
+
 decode_keybox_blob() {
   _dkb_in="$1" _dkb_out="$2"
   _dkb_tmp_dir="${SPECTER_DIR:-/data/adb/specter}/tmp"
@@ -361,12 +377,22 @@ keybox_rkp_expired() {
 
 # Drop expired RKP entries from a newline-separated candidate list.
 keybox_filter_expired_rkp() {
-  while IFS= read -r _kfe_line || [ -n "$_kfe_line" ]; do
-    [ -n "$_kfe_line" ] || continue
-    keybox_rkp_expired "$_kfe_line" && continue
-    printf '%s\n' "$_kfe_line"
-  done
-  unset _kfe_line
+  _kfe_now="${1:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}"
+  awk -v now="$_kfe_now" '
+    {
+      if ($0 == "") next
+      if ($0 !~ /"rkp"[[:space:]]*:[[:space:]]*true/) { print; next }
+      if (!match($0, /"expires_at"[[:space:]]*:[[:space:]]*"[^"]*"/)) next
+      exp_str = substr($0, RSTART, RLENGTH)
+      sub(/^"expires_at"[[:space:]]*:[[:space:]]*"/, "", exp_str)
+      sub(/"$/, "", exp_str)
+      if (exp_str == "") next
+      sub(/\.[0-9]*Z$/, "Z", exp_str)
+      if (exp_str !~ /Z$/) exp_str = exp_str "Z"
+      if (exp_str > now) print
+    }
+  '
+  unset _kfe_now
 }
 
 # Keep only the RKP entry with the latest expires_at; leave non-RKP entries.
@@ -444,7 +470,7 @@ keybox_prefer_active() {
 keybox_latest_for_provider() {
   _klp_hist="$1"
   _klp_prov="$2"
-  _klp_entries=$(echo "$_klp_hist" | grep -o '"entries":\[[^]]*\]' | grep -o '{[^}]*"source":"'"$_klp_prov"'"[^}]*}' | grep -v '"revoked":true' | keybox_filter_expired_rkp | keybox_dedupe_rkp_freshest)
+  _klp_entries=$(printf '%s' "$_klp_hist" | grep -o '"entries":\[[^]]*\]' | grep -o '{[^}]*"source":"'"$_klp_prov"'"[^}]*}' | grep -v '"revoked":true' | keybox_filter_expired_rkp | keybox_prefer_active "$_klp_hist" | keybox_dedupe_rkp_freshest)
   _klp_ver=$(printf '%s\n' "$_klp_entries" | grep -v '"softbanned":true' | sed 's/.*"version":"\([^"]*\)".*/\1/' | sort -rn | head -1)
   [ -z "$_klp_ver" ] && _klp_ver=$(printf '%s\n' "$_klp_entries" | grep '"softbanned":true' | sed 's/.*"version":"\([^"]*\)".*/\1/' | sort -rn | head -1)
   echo "$_klp_ver"

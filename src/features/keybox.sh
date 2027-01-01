@@ -83,9 +83,11 @@ if [ "$_if_needed" = "1" ]; then
   [ -f "$_ki_info" ] && _ki_json=$(tr -d '\n' < "$_ki_info" 2>/dev/null || true)
   if [ -f "$KSM_KEYBOX" ] && [ -f "$_ki_info" ] && [ "$_ki_info" -nt "$KSM_KEYBOX" ] &&
      grep -q '"installed": true' "$_ki_info" &&
+     ! grep -Eq '"aosp"[[:space:]]*:[[:space:]]*true' "$_ki_info" &&
      ! grep -q '"revoked": true' "$_ki_info" &&
      ! grep -q '"softbanned": true' "$_ki_info" &&
      ! grep -q '"expired": true' "$_ki_info" &&
+     ! keybox_is_aosp "$KSM_KEYBOX" &&
      [ "$(keybox_cert_validity "$KSM_KEYBOX")" = "valid" ] &&
      ! keybox_rkp_expired "$_ki_json"; then
     log_i "KEYBOX" "Current keybox is healthy, skipping refresh"
@@ -160,6 +162,7 @@ _try_keybox_url() {
 check_network || { log_e "KEYBOX" "No internet connection"; exit 1; }
 
 _provider=$(cat "$CONFIG_DIR/val/keybox_provider.val" 2>/dev/null || echo "auto")
+[ -n "$_provider" ] || _provider="auto"
 
 log_i "KEYBOX" "Fetching available keyboxes..."
 _history=$(keybox_catalog || true)
@@ -196,7 +199,7 @@ if [ "$_provider" = "auto" ]; then
 else
   _objs=$(printf '%s' "$_history" | grep -o '"entries":\[[^]]*\]' | grep -o '{[^}]*"source":"'"$_provider"'"[^}]*}' | grep -v '"revoked":true' || true)
 fi
-_objs=$(printf '%s\n' "$_objs" | keybox_filter_expired_rkp | keybox_dedupe_rkp_freshest)
+_objs=$(printf '%s\n' "$_objs" | keybox_filter_expired_rkp)
 _pool=$(printf '%s\n' "$_objs" | keybox_prefer_active "$_history")
 if [ "$_provider" != "auto" ]; then
   _sorted=""
@@ -215,7 +218,13 @@ _count=$(printf '%s\n' "$_pool" | grep -c '"source":' || true)
 
 _start=0
 if [ "$_provider" = "auto" ] && [ "$_count" -gt 1 ]; then
-  _rand_hex=$(hexdump -n 4 -e '4/4 "%08X"' /dev/urandom 2>/dev/null) && _start=$(( 0x${_rand_hex} % _count )) || _start=$(( $$ % _count ))
+  _rand_num=$(od -An -N2 -tu2 /dev/urandom 2>/dev/null | tr -dc '0-9' || true)
+  if [ -n "$_rand_num" ]; then
+    _start=$(( _rand_num % _count ))
+  else
+    _start=$(( $$ % _count ))
+  fi
+  unset _rand_num
 fi
 
 _n=0
