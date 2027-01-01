@@ -38,8 +38,10 @@ canary_webui() {
 }
 
 assert_accepted() {
-  assert_eq "$1: loader" "" "$(canary_loader 2>&1)"
-  assert_eq "$1: WebUI" "" "$(canary_webui 2>&1)"
+  _write="$1"; shift
+  "$@" >/dev/null || { fail "$_write: written"; return; }
+  assert_eq "$_write: loader" "" "$(canary_loader 2>&1)"
+  assert_eq "$_write: WebUI" "" "$(canary_webui 2>&1)"
 }
 
 commit_targets() {
@@ -57,34 +59,34 @@ printf '%s\n' "com.google.android.gms 10100" "com.android.vending 10101" \
   "com.bank 10102" "com.shared 10102" > "$PACKAGES_LIST"
 detect_keystore_manager
 
-commit_targets com.google.android.gms com.android.vending com.bank com.shared
-assert_accepted "targets written to a new config"
+assert_accepted "targets written to a new config" \
+  commit_targets com.google.android.gms com.android.vending com.bank com.shared
+
+cp "$TEESIM_CONFIG" "$TEST_ROOT/valid.json"
+printf '{"version":1,"profiles":{"default":{"keybox":"keybox.xml","mode":"other","apps":["com.bank"]}}}\n' > "$TEESIM_CONFIG"
+assert_contains "loader rejects an unknown mode" "$(canary_loader 2>&1)" "mode"
+assert_contains "WebUI rejects an unknown mode" "$(canary_webui 2>&1)" "mode"
+cp "$TEST_ROOT/valid.json" "$TEESIM_CONFIG"
 
 for _patch in today no harvested system_property YYYY-MM YYYY-MM-05 YYYY-MM-DD 2026-11 2026-11-05; do
-  ksm_set_security_patch "$_patch"
-  assert_accepted "patch level $_patch"
+  assert_accepted "patch level $_patch" ksm_set_security_patch "$_patch"
 done
 
-run_feature teesim_profiles.sh --edit default '{"mode":"generation"}' >/dev/null
-assert_accepted "generation mode"
+assert_accepted "generation mode" run_feature teesim_profiles.sh --edit default '{"mode":"generation"}'
 
 printf 'com.bank\n' > "$TEST_ROOT/bank.txt"
-run_feature target.sh --set "$TEST_ROOT/bank.txt" bank >/dev/null
-assert_accepted "new profile"
+assert_accepted "new profile" run_feature target.sh --set "$TEST_ROOT/bank.txt" bank
 
 _hash=$(printf '%064d' 7)
 for _edit in '{"autoIncludeNewApps":true}' \
   '{"patchLevel":{"system":"","vendor":"today","boot":"2026-11-05"}}' \
   '{"osVersion":"15"}' '{"osVersion":"harvested"}' '{"osVersion":""}' \
   "{\"verifiedBootHash\":\"$_hash\"}"; do
-  run_feature teesim_profiles.sh --edit bank "$_edit" >/dev/null
-  assert_accepted "profile edit $_edit"
+  assert_accepted "profile edit $_edit" run_feature teesim_profiles.sh --edit bank "$_edit"
 done
 
-run_feature teesim_profiles.sh --rename bank money >/dev/null
-assert_accepted "renamed profile"
-run_feature teesim_profiles.sh --delete money >/dev/null
-assert_accepted "deleted profile"
+assert_accepted "renamed profile" run_feature teesim_profiles.sh --rename bank money
+assert_accepted "deleted profile" run_feature teesim_profiles.sh --delete money
 
 cleanup
 done_testing

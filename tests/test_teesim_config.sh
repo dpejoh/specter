@@ -18,21 +18,21 @@ commit_targets() {
 edit_profile() { run_feature teesim_profiles.sh --edit "$1" "$2"; }
 
 assert_refused() {
-  _label="$1"; shift
+  _refused="$1" _reason="$2"; shift 2
   _before=$(cat "$TEESIM_CONFIG")
-  if "$@" >/dev/null 2>&1; then fail "$_label: reports failure"; else ok "$_label: reports failure"; fi
-  assert_eq "$_label: file unchanged" "$_before" "$(cat "$TEESIM_CONFIG")"
+  if _error=$("$@" 2>&1); then fail "$_refused: reports failure"; else assert_contains "$_refused: names the problem" "$_error" "$_reason"; fi
+  assert_eq "$_refused: file unchanged" "$_before" "$(cat "$TEESIM_CONFIG")"
 }
 
 setup '{"version":1,"profiles":{"default":{"keybox":"keybox.xml","apps":["com.a"]'
-assert_refused "truncated file" edit_profile default '{"mode":"generation"}'
+assert_refused "truncated file" "Unterminated object" edit_profile default '{"mode":"generation"}'
 
 setup '{"version":2,"profiles":{"default":{"keybox":"keybox.xml","apps":["com.a"]}}}'
-assert_refused "unknown version" edit_profile default '{"mode":"generation"}'
+assert_refused "unknown version" "unsupported config version 2" edit_profile default '{"mode":"generation"}'
 
 setup '{"version":1,"profiles":{"default":{"keybox":"keybox.xml","apps":["com.a"]}}}'
-assert_refused "invalid package name" commit_targets "com.a b"
-assert_refused "no apps left" commit_targets ""
+assert_refused "invalid package name" "has invalid app com.a b" commit_targets "com.a b"
+assert_refused "no apps left" "profile 'default' has no apps" commit_targets ""
 
 setup '{"version":1,"profiles":{"default":{"keybox":"keybox.xml","apps":["com.a"],"future":{"list":[1,{"on":true}]}}}}'
 edit_profile default '{"mode":"generation"}'
@@ -49,10 +49,10 @@ assert_contains "unknown mode kept" "$_config" '"mode":"hybrid"'
 assert_contains "unknown app entries kept" "$_config" '"com.b","uid:app","com.c@work"'
 run_feature teesim_profiles.sh --rename next later >/dev/null
 assert_contains "profile with unknown values renamed" "$(cat "$TEESIM_CONFIG")" '"later"'
-assert_refused "new unknown mode" edit_profile default '{"mode":"other"}'
+assert_refused "new unknown mode" "has invalid mode other" edit_profile default '{"mode":"other"}'
 
 setup '{"version":1,"profiles":{"default":{"keybox":"keybox.xml","apps":[{"package":"com.a"}]}}}'
-assert_refused "unknown apps entry type" commit_targets com.b
+assert_refused "unknown apps entry type" "unsupported apps entry" commit_targets com.b
 
 setup '{"version":1,"profiles":{"default":{"keybox":"keybox.xml","apps":["com.a"]},"work":{"keybox":"keybox.xml","apps":["com.work","uid:10050"]}}}'
 printf '%s\n' "com.a 10001 0" "com.shared 10050 0" > "$PACKAGES_LIST"
@@ -67,10 +67,15 @@ assert_eq "profile name with a space is not default" "com.a" "$(_teesim_read_app
 setup '{"version":1,"profiles":{"default":{"keybox":"pixel.xml","apps":["com.a"]}}}'
 run_feature security_patch.sh --set YYYY-MM-05 >/dev/null
 assert_contains "template written, system without the day" "$(tr -d ' \n' < "$TEESIM_CONFIG")" '"patchLevel":{"system":"YYYY-MM","vendor":"YYYY-MM-05","boot":"YYYY-MM-05"}'
-assert_refused "unknown patch value" run_feature security_patch.sh --set latest
-assert_refused "impossible month" run_feature security_patch.sh --set 2026-13-05
-SPECTER_FIRST_BOOT=1 run_feature security_patch.sh >/dev/null
+assert_refused "unknown patch value" "invalid patch level latest" run_feature security_patch.sh --set latest
+assert_refused "impossible month" "invalid patch level 2026-13-05" run_feature security_patch.sh --set 2026-13-05
+printf 'ro.build.version.security_patch=2026-10-05\n' > "$TEST_ROOT/build.prop"
+first_boot() { SPECTER_FIRST_BOOT=1 SPECTER_SYSTEM_BUILD_PROP="$TEST_ROOT/build.prop" run_feature security_patch.sh >/dev/null; }
+first_boot
 assert_eq "first boot keeps a template" "YYYY-MM-05" "$(ksm_get_security_patch)"
+edit_profile default '{"patchLevel":{"boot":""}}' >/dev/null
+first_boot
+assert_eq "first boot fills in a missing patch level" "2026-10-05" "$(ksm_get_security_patch)"
 
 printf '<AndroidAttestation>new</AndroidAttestation>\n' > "$TEST_ROOT/new.xml"
 ksm_install_keybox "$TEST_ROOT/new.xml" copy
@@ -90,39 +95,39 @@ assert_eq "assigned apps" "com.b com.new" "$(run_feature target.sh --list-raw ba
 assert_eq "apps left the default" "com.a com.c" "$(_teesim_read_apps "$TEESIM_CONFIG" default | tr '\n' ' ' | sed 's/ $//')"
 assert_contains "new profile copies the default" "$(_teesim_to_ir "$TEESIM_CONFIG" | tr '\n' ' ')" "P bank K keybox.xml B no"
 assert_eq "one profile applies properties" "1" "$(grep -c applyProperties "$TEESIM_CONFIG")"
-assert_refused "assigning every default app" set_profile_apps bank com.a com.b com.c
-assert_refused "invalid profile name" set_profile_apps "my bank" com.a
+assert_refused "assigning every default app" "profile 'default' has no apps" set_profile_apps bank com.a com.b com.c
+assert_refused "invalid profile name" "invalid profile name my bank" set_profile_apps "my bank" com.a
 
 edit_profile bank '{"mode":"generation","osVersion":"15","patchLevel":{"system":"2026-11","vendor":"","boot":"today"}}' >/dev/null
 assert_contains "edit changes the named profile" "$(tr -d ' \n' < "$TEESIM_CONFIG")" '"osVersion":"15","patchLevel":{"system":"2026-11","vendor":"","boot":"today"}'
 edit_profile bank '{"patchLevel":{"vendor":"2026-12-05"}}' >/dev/null
 assert_contains "edit keeps the other patch levels" "$(tr -d ' \n' < "$TEESIM_CONFIG")" '"patchLevel":{"system":"2026-11","vendor":"2026-12-05","boot":"today"}'
 assert_eq "edit leaves the default's patch level" "no" "$(ksm_get_security_patch)"
-assert_refused "missing keybox" edit_profile bank '{"keybox":"gone.xml"}'
-assert_refused "keybox outside the directory" edit_profile bank '{"keybox":"../keybox.xml"}'
-assert_refused "invalid OS version" edit_profile bank '{"osVersion":"fifteen"}'
-assert_refused "invalid patch level" edit_profile bank '{"patchLevel":{"boot":"latest"}}'
-assert_refused "zero boot hash" edit_profile bank "{\"verifiedBootHash\":\"$(printf '%064d' 0)\"}"
-assert_refused "unknown profile" edit_profile other '{"mode":"patch"}'
-_error=$(edit_profile bank '{"osVersion":"fifteen"}' 2>&1)
-assert_contains "error names the problem" "$_error" "profile 'bank' has an invalid OS version fifteen"
+assert_refused "missing keybox" "needs gone.xml" edit_profile bank '{"keybox":"gone.xml"}'
+assert_refused "keybox outside the directory" "invalid keybox name ../keybox.xml" edit_profile bank '{"keybox":"../keybox.xml"}'
+assert_refused "invalid OS version" "profile 'bank' has an invalid OS version fifteen" edit_profile bank '{"osVersion":"fifteen"}'
+assert_refused "invalid patch level" "invalid patch level latest" edit_profile bank '{"patchLevel":{"boot":"latest"}}'
+assert_refused "zero boot hash" "invalid verifiedBootHash" edit_profile bank "{\"verifiedBootHash\":\"$(printf '%064d' 0)\"}"
+assert_refused "unknown profile" "profile 'other' does not exist" edit_profile other '{"mode":"patch"}'
 
-edit_profile bank '{"autoIncludeNewApps":true}' >/dev/null
 printf 'com.a\n' > "$SPECTER_DIR/auto_known_packages.txt"
-cat > "$BIN_DIR/pm" <<'MOCK'
-#!/bin/sh
-printf 'package:%s\n' com.a com.b com.c com.new com.installed
-MOCK
-run_feature auto_target.sh >/dev/null 2>&1
+install_app() {
+  printf '#!/bin/sh\nprintf "package:%%s\\n" com.a com.b com.c com.new com.first %s\n' "${1:-}" > "$BIN_DIR/pm"
+  run_feature auto_target.sh >/dev/null 2>&1
+}
+install_app
+assert_contains "new app added to the default" "$(ksm_read_targets_raw)" "com.first"
+edit_profile bank '{"autoIncludeNewApps":true}' >/dev/null
+install_app com.installed
 assert_not_contains "new app left to the auto-include profile" "$(ksm_read_targets_raw)" "com.installed"
-assert_refused "second auto-include profile" edit_profile default '{"autoIncludeNewApps":true}'
+assert_refused "second auto-include profile" "which another profile also sets" edit_profile default '{"autoIncludeNewApps":true}'
 
 run_feature teesim_profiles.sh --rename bank money >/dev/null
 assert_eq "rename keeps the apps" "com.b com.new" "$(_teesim_read_apps "$TEESIM_CONFIG" money | tr '\n' ' ' | sed 's/ $//')"
 assert_eq "old name gone" "" "$(_teesim_read_apps "$TEESIM_CONFIG" bank)"
-assert_refused "rename to an existing profile" run_feature teesim_profiles.sh --rename money default
-assert_refused "rename the default" run_feature teesim_profiles.sh --rename default main
-assert_refused "delete the default" run_feature teesim_profiles.sh --delete default
+assert_refused "rename to an existing profile" "profile 'default' already exists" run_feature teesim_profiles.sh --rename money default
+assert_refused "rename the default" "cannot be renamed or deleted" run_feature teesim_profiles.sh --rename default main
+assert_refused "delete the default" "cannot be renamed or deleted" run_feature teesim_profiles.sh --delete default
 run_feature teesim_profiles.sh --delete money >/dev/null
 assert_eq "deleted" "P default" "$(_teesim_to_ir "$TEESIM_CONFIG" | grep '^P')"
 
