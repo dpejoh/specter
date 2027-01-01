@@ -1,6 +1,6 @@
 #!/system/bin/sh
 # Reads and edits the profiles in TEESimulator's config.json.
-#   --get                     print config.json
+#   --get                     print the fields the WebUI uses
 #   --edit PROFILE JSON       change the fields given in JSON
 #   --rename PROFILE NAME
 #   --delete PROFILE
@@ -13,11 +13,8 @@ detect_keystore_manager
 [ "$KSM" = "teesim" ] || die "teesim_profiles.sh requires JingMatrix TEESimulator (teesim)"
 
 if [ "${1:-}" = --get ]; then
-  if [ -s "$TEESIM_CONFIG" ]; then
-    cat "$TEESIM_CONFIG"
-  else
-    cat "$MODULES_BASE/teesim/config.default.json"
-  fi
+  _profiles=$(_teesim_run "$TEESIM_CONFIG" show) || die "$_profiles"
+  printf '%s\n' "$_profiles"
   exit 0
 fi
 

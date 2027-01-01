@@ -37,6 +37,7 @@ import java.util.Set;
  *   edit-profile <profile> <JSON of the fields to change>
  *   rename-profile <profile> <new name>
  *   delete-profile <profile>
+ *   show                                        prints the fields Specter's WebUI uses
  */
 public final class TeesimConfig {
     private static final String DEFAULT = "default";
@@ -46,6 +47,10 @@ public final class TeesimConfig {
     private static final String OS_VERSION = "harvested|system_property|\\d+(\\.\\d+){0,2}";
     private static final String PATCH = "today|no|harvested|system_property"
             + "|(\\d{4}|YYYY)-(0[1-9]|1[0-2]|MM)(-(0[1-9]|[12]\\d|3[01]|DD))?";
+
+    // config.json can also hold an IMEI, MEID and serial, which must not reach the WebUI.
+    private static final String[] SHOWN_FIELDS = {"keybox", "mode", "patchLevel", "osVersion",
+            "verifiedBootHash", "autoIncludeNewApps", "apps"};
 
     private static final String APP = "[A-Za-z0-9_.]+(@\\d{1,4})?|uid:\\d{1,9}";
 
@@ -63,7 +68,11 @@ public final class TeesimConfig {
         try {
             TeesimConfig editor = new TeesimConfig(
                     new File(args[0]), new File(args[1]), readUids(new File(args[2])));
-            editor.edit(Arrays.copyOfRange(args, 3, args.length));
+            if (args[3].equals("show")) {
+                editor.show();
+            } else {
+                editor.edit(Arrays.copyOfRange(args, 3, args.length));
+            }
         } catch (IllegalArgumentException e) {
             System.out.println(e.getMessage());
             System.exit(1);
@@ -73,29 +82,48 @@ public final class TeesimConfig {
         }
     }
 
+    private void show() throws IOException, JSONException {
+        JSONObject profiles = read().getJSONObject("profiles");
+        JSONObject shown = new JSONObject();
+        for (Iterator<String> ids = profiles.keys(); ids.hasNext(); ) {
+            String id = ids.next();
+            shown.put(id, new JSONObject(profiles.getJSONObject(id), SHOWN_FIELDS));
+        }
+        System.out.println(new JSONObject().put("profiles", shown));
+    }
+
     private void edit(String[] command) throws IOException, JSONException {
         Files.createDirectories(config.getParentFile().toPath());
         Path lockFile = new File(config + ".lock").toPath();
         try (FileChannel lock = FileChannel.open(lockFile,
                 StandardOpenOption.CREATE, StandardOpenOption.WRITE)) {
             lock.lock();
-            JSONObject root = parse(config.length() > 0 ? config : seed);
+            JSONObject root = read();
             JSONObject profiles = root.getJSONObject("profiles");
-            Set<String> known = new HashSet<>(problems(profiles).keySet());
+            Map<String, List<String>> known = problems(profiles);
             if (!profiles.has(DEFAULT)) {
                 JSONObject seedProfiles = parse(seed).getJSONObject("profiles");
-                known.addAll(problems(seedProfiles).keySet());
+                known.put(DEFAULT, problemsOf(seedProfiles, DEFAULT));
                 addDefaultProfile(profiles, seedProfiles.getJSONObject(DEFAULT));
             }
             apply(profiles, command);
-            for (Map.Entry<String, String> found : problems(profiles).entrySet()) {
-                String problem = found.getKey();
-                String id = found.getValue();
-                require(known.contains(problem), id, problem);
-                System.out.println("TEESimulator may ignore config.json: profile '" + id + "' " + problem);
+            for (Map.Entry<String, List<String>> found : problems(profiles).entrySet()) {
+                String id = found.getKey();
+                List<String> accepted = known.get(originOf(id, command, known.keySet()));
+                for (String problem : found.getValue()) {
+                    require(accepted.contains(problem), id, problem);
+                    System.out.println(
+                            "TEESimulator may ignore config.json: profile '" + id + "' " + problem);
+                }
             }
             write(root);
         }
+    }
+
+    /** The profile whose values this one started with, before the command ran. */
+    private static String originOf(String id, String[] command, Set<String> existing) {
+        if (existing.contains(id)) return id;
+        return command[0].equals("rename-profile") ? command[1] : DEFAULT;
     }
 
     private void apply(JSONObject profiles, String[] command) throws IOException, JSONException {
@@ -230,64 +258,72 @@ public final class TeesimConfig {
         profile.put("patchLevel", level);
     }
 
-    /** Maps each broken rule of TEESimulator canary's ConfigStore.load() to a profile breaking it. */
-    private Map<String, String> problems(JSONObject profiles) throws JSONException {
-        Map<String, String> problems = new LinkedHashMap<>();
-        Map<String, String> owners = new HashMap<>();
-        int autoInclude = 0;
-        int applyProperties = 0;
+    private Map<String, List<String>> problems(JSONObject profiles) throws JSONException {
+        Map<String, List<String>> problems = new LinkedHashMap<>();
         for (Iterator<String> ids = profiles.keys(); ids.hasNext(); ) {
             String id = ids.next();
-            JSONObject profile = profiles.getJSONObject(id);
-            List<String> apps = apps(profile);
+            problems.put(id, problemsOf(profiles, id));
+        }
+        return problems;
+    }
 
-            String keybox = profile.optString("keybox").trim();
-            if (!keybox.matches(KEYBOX)) {
-                problems.put("has an invalid keybox name " + keybox, id);
-            } else if (!new File(config.getParentFile(), keybox).isFile()) {
-                problems.put("needs " + keybox + ", which is not in " + config.getParent(), id);
+    /** The rules of TEESimulator canary's ConfigStore.load() that a profile breaks. */
+    private List<String> problemsOf(JSONObject profiles, String id) throws JSONException {
+        List<String> problems = new ArrayList<>();
+        JSONObject profile = profiles.getJSONObject(id);
+        List<String> apps = apps(profile);
+
+        String keybox = profile.optString("keybox").trim();
+        if (!keybox.matches(KEYBOX)) {
+            problems.add("has an invalid keybox name " + keybox);
+        } else if (!new File(config.getParentFile(), keybox).isFile()) {
+            problems.add("needs " + keybox + ", which is not in " + config.getParent());
+        }
+
+        String mode = profile.optString("mode", "patch").trim().toLowerCase(Locale.ROOT);
+        if (!mode.matches("patch|generation")) problems.add("has invalid mode " + mode);
+
+        String bootHash = profile.optString("verifiedBootHash").trim();
+        if (!bootHash.matches("|(?!0{64})[0-9a-fA-F]{64}")) {
+            problems.add("has an invalid verifiedBootHash " + bootHash);
+        }
+
+        String osVersion = profile.optString("osVersion").trim();
+        if (!osVersion.matches("|" + OS_VERSION)) {
+            problems.add("has an invalid OS version " + osVersion);
+        }
+
+        JSONObject levels = profile.optJSONObject("patchLevel");
+        if (levels == null) levels = new JSONObject();
+        for (Iterator<String> parts = levels.keys(); parts.hasNext(); ) {
+            String level = levels.optString(parts.next()).trim();
+            if (!level.matches("|" + PATCH)) problems.add("has an invalid patch level " + level);
+        }
+
+        for (String field : new String[] {"applyProperties", "autoIncludeNewApps"}) {
+            if (profile.optBoolean(field) && anotherProfileSets(profiles, id, field)) {
+                problems.add("sets " + field + ", which another profile also sets");
             }
+        }
+        if (apps.isEmpty() && !profile.optBoolean("autoIncludeNewApps")) problems.add("has no apps");
 
-            String mode = profile.optString("mode", "patch").trim().toLowerCase(Locale.ROOT);
-            if (!mode.matches("patch|generation")) problems.put("has invalid mode " + mode, id);
-
-            String bootHash = profile.optString("verifiedBootHash").trim();
-            if (!bootHash.matches("|(?!0{64})[0-9a-fA-F]{64}")) {
-                problems.put("has an invalid verifiedBootHash " + bootHash, id);
-            }
-
-            String osVersion = profile.optString("osVersion").trim();
-            if (!osVersion.matches("|" + OS_VERSION)) {
-                problems.put("has an invalid OS version " + osVersion, id);
-            }
-
-            JSONObject levels = profile.optJSONObject("patchLevel");
-            if (levels == null) levels = new JSONObject();
-            for (Iterator<String> parts = levels.keys(); parts.hasNext(); ) {
-                String level = levels.optString(parts.next()).trim();
-                if (!level.matches("|" + PATCH)) problems.put("has an invalid patch level " + level, id);
-            }
-
-            if (profile.optBoolean("applyProperties") && ++applyProperties > 1) {
-                problems.put("sets applyProperties, which another profile also sets", id);
-            }
-            if (profile.optBoolean("autoIncludeNewApps")) {
-                if (++autoInclude > 1) {
-                    problems.put("sets autoIncludeNewApps, which another profile also sets", id);
-                }
-            } else if (apps.isEmpty()) {
-                problems.put("has no apps", id);
-            }
-
-            for (String app : apps) {
-                if (!app.matches(APP)) problems.put("has invalid app " + app, id);
-                String owner = owners.put(caller(app), id);
-                if (owner != null && !owner.equals(id)) {
-                    problems.put("targets " + app + ", which another profile also targets", id);
-                }
+        Set<String> taken = callersOfOtherProfiles(profiles, id);
+        for (String app : apps) {
+            if (!app.matches(APP)) problems.add("has invalid app " + app);
+            if (taken.contains(caller(app))) {
+                problems.add("targets " + app + ", which another profile also targets");
             }
         }
         return problems;
+    }
+
+    private static boolean anotherProfileSets(JSONObject profiles, String id, String field)
+            throws JSONException {
+        for (Iterator<String> ids = profiles.keys(); ids.hasNext(); ) {
+            String other = ids.next();
+            if (!other.equals(id) && profiles.getJSONObject(other).optBoolean(field)) return true;
+        }
+        return false;
     }
 
     private static void require(boolean valid, String profile, String problem) {
@@ -339,9 +375,20 @@ public final class TeesimConfig {
         return uids;
     }
 
+    private JSONObject read() throws IOException, JSONException {
+        return parse(config.length() > 0 ? config : seed);
+    }
+
     private static JSONObject parse(File file) throws IOException, JSONException {
         String text = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
-        JSONObject root = new JSONObject(text);
+        JSONObject root;
+        try {
+            root = new JSONObject(text);
+        } catch (JSONException e) {
+            // The message quotes the whole file.
+            throw new IllegalArgumentException(
+                    e.getMessage().replaceFirst("(?s)( at character \\d+) of .*", "$1"));
+        }
         int version = root.optInt("version");
         if (version != 1) throw new IllegalArgumentException("unsupported config version " + version);
         return root;

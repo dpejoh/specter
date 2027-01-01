@@ -182,17 +182,21 @@ _teesim_includes_new_apps() {
   '
 }
 
-_teesim_edit() {
-  _te_cfg="$1"; shift
-  if _te_out=$(CLASSPATH="${SPECTER_DEX:-$MODDIR/../deps/classes.dex}" \
-    app_process / com.dpejoh.specter.TeesimConfig "$_te_cfg" \
+_teesim_run() {
+  _tr_cfg="$1"; shift
+  CLASSPATH="${SPECTER_DEX:-$MODDIR/../deps/classes.dex}" \
+    app_process / com.dpejoh.specter.TeesimConfig "$_tr_cfg" \
     "$MODULES_BASE/teesim/config.default.json" \
-    "${PACKAGES_LIST:-/data/system/packages.list}" "$@"); then
+    "${PACKAGES_LIST:-/data/system/packages.list}" "$@"
+}
+
+_teesim_edit() {
+  if _te_out=$(_teesim_run "$@"); then
     [ -z "$_te_out" ] || log_w "TEESIM" "$_te_out"
-    unset _te_cfg _te_out
+    unset _te_out
   else
     log_e "TEESIM" "config.json left unchanged: $_te_out"
-    unset _te_cfg _te_out
+    unset _te_out
     return 1
   fi
 }

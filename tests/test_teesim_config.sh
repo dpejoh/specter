@@ -36,6 +36,17 @@ setup '{"version":1,"profiles":{"default":{"keybox":"keybox.xml","apps":["com.a"
 assert_refused "invalid package name" "has invalid app com.a b" commit_targets "com.a b"
 assert_refused "no apps left" "profile 'default' has no apps" commit_targets ""
 
+setup '{"version":1,"profiles":{"empty":{"keybox":"keybox.xml","apps":[]},"default":{"keybox":"keybox.xml","apps":["com.a"]}}}'
+assert_refused "problem another profile already has" "profile 'default' has no apps" commit_targets ""
+
+setup '{"version":1,"profiles":{"one":{"keybox":"keybox.xml","apps":["com.a"]},"two":{"keybox":"keybox.xml","apps":["uid:10001"]},"default":{"keybox":"keybox.xml","mode":"hybrid","apps":["com.b"]}}}'
+printf 'com.a 10001 0\n' > "$PACKAGES_LIST"
+run_feature teesim_profiles.sh --rename one three >/dev/null 2>&1
+assert_eq "profile sharing an app with another renamed" "com.a" "$(apps_of three)"
+printf 'com.new\n' > "$TEST_ROOT/staged.txt"
+run_feature target.sh --set "$TEST_ROOT/staged.txt" copy >/dev/null 2>&1
+assert_eq "profile created from a default with an unknown mode" "com.new" "$(apps_of copy)"
+
 setup '{"version":1,"profiles":{"default":{"future":{"list":[1,{"on":true}],"apps":["com.nested"]},"keybox":"keybox.xml","apps":["com.a"]}}}'
 assert_eq "unknown nested field skipped when reading" "com.a" "$(apps_of default)"
 edit_profile default '{"mode":"generation"}'
@@ -128,9 +139,14 @@ assert_refused "rename the default" "cannot be renamed or deleted" run_feature t
 run_feature teesim_profiles.sh --delete money >/dev/null
 assert_eq "deleted" "P default" "$(_teesim_to_ir "$TEESIM_CONFIG" | grep '^P')"
 
+_ids='"serial":"SECRET","imei":"SECRET","imei2":"SECRET","meid":"SECRET"'
+setup "{\"version\":1,\"profiles\":{\"default\":{$_ids,\"keybox\":\"keybox.xml\",\"apps\":[\"com.a\"]}}}"
+assert_eq "device IDs not shown" '{"profiles":{"default":{"keybox":"keybox.xml","apps":["com.a"]}}}' "$(run_feature teesim_profiles.sh --get)"
+setup "{\"version\":1,\"profiles\":{\"default\":{$_ids"
+assert_not_contains "device IDs not in the parse error" "$(run_feature teesim_profiles.sh --get 2>&1)" "SECRET"
 rm -f "$TEESIM_CONFIG"
-printf '{"seed":1}\n' > "$MODULES_BASE/teesim/config.default.json"
-assert_eq "no config yet: the seed is shown" '{"seed":1}' "$(run_feature teesim_profiles.sh --get)"
+printf '{"version":1,"profiles":{"default":{"apps":["com.seed"]}}}\n' > "$MODULES_BASE/teesim/config.default.json"
+assert_contains "no config yet: the seed is shown" "$(run_feature teesim_profiles.sh --get)" "com.seed"
 
 cleanup
 done_testing
