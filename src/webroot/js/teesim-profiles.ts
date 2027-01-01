@@ -207,7 +207,7 @@ async function openProfileEditor(
 
   const patchItem = (part: string, title: string) =>
     textItem(`ta-profile-patch-${part}`, title, profile.patchLevel?.[part] ?? '', value => {
-      changes.patchLevel = { ...profile.patchLevel, ...changes.patchLevel, [part]: value };
+      changes.patchLevel = { ...changes.patchLevel, [part]: value };
     }, { placeholder: 'YYYY-MM-05' });
 
   const modeItem = (mode: string): SubPageRadioItem => ({

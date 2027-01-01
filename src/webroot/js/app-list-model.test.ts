@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   BLACKLIST_VISUALS,
   filterAndSortApps,
+  mergeListEdits,
   nextCyclic,
   parsePlainList,
   parseSuffixedList,
@@ -61,6 +62,17 @@ describe('app list model', () => {
         app('com.b', 'B', 'conditional'),
       ], false);
       expect(content).toBe('com.a\ncom.b');
+    });
+  });
+
+  describe('merging edits into a changed list', () => {
+    it('keeps additions, removals and mode changes made elsewhere', () => {
+      expect(mergeListEdits('com.a\ncom.b\ncom.c', 'com.a\ncom.c\ncom.mine', 'com.b\ncom.c!\ncom.theirs\n'))
+        .toBe('com.c!\ncom.mine\ncom.theirs');
+    });
+
+    it('prefers the edited mode when both changed the same app', () => {
+      expect(mergeListEdits('com.a', 'com.a?', 'com.a!')).toBe('com.a?');
     });
   });
 

@@ -95,6 +95,8 @@ assert_refused "invalid profile name" set_profile_apps "my bank" com.a
 
 edit_profile bank '{"mode":"generation","osVersion":"15","patchLevel":{"system":"2026-11","vendor":"","boot":"today"}}' >/dev/null
 assert_contains "edit changes the named profile" "$(tr -d ' \n' < "$TEESIM_CONFIG")" '"osVersion":"15","patchLevel":{"system":"2026-11","vendor":"","boot":"today"}'
+edit_profile bank '{"patchLevel":{"vendor":"2026-12-05"}}' >/dev/null
+assert_contains "edit keeps the other patch levels" "$(tr -d ' \n' < "$TEESIM_CONFIG")" '"patchLevel":{"system":"2026-11","vendor":"2026-12-05","boot":"today"}'
 assert_eq "edit leaves the default's patch level" "no" "$(ksm_get_security_patch)"
 assert_refused "missing keybox" edit_profile bank '{"keybox":"gone.xml"}'
 assert_refused "keybox outside the directory" edit_profile bank '{"keybox":"../keybox.xml"}'

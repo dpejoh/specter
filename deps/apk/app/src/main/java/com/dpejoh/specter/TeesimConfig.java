@@ -129,9 +129,19 @@ public final class TeesimConfig {
             throws JSONException {
         JSONObject profile = profiles.optJSONObject(id);
         require(profile != null, id, "does not exist");
-        for (Iterator<String> fields = changes.keys(); fields.hasNext(); ) {
-            String field = fields.next();
-            profile.put(field, changes.get(field));
+        JSONObject levels = profile.optJSONObject("patchLevel");
+        JSONObject changedLevels = changes.optJSONObject("patchLevel");
+        if (levels != null && changedLevels != null) {
+            putAll(levels, changedLevels);
+            changes.put("patchLevel", levels);
+        }
+        putAll(profile, changes);
+    }
+
+    private static void putAll(JSONObject target, JSONObject changes) throws JSONException {
+        for (Iterator<String> keys = changes.keys(); keys.hasNext(); ) {
+            String key = keys.next();
+            target.put(key, changes.get(key));
         }
     }
 

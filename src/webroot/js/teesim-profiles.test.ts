@@ -102,7 +102,7 @@ describe('TEESimulator profiles', () => {
     expect(query('[data-profile]')).toBeNull();
   });
 
-  it('saves only the edited fields and keeps the other patch levels', async () => {
+  it('saves only the edited fields and patch levels', async () => {
     await openEditor('bank');
     type('ta-profile-patch-vendor', ' 2026-12-05 ');
     type('ta-profile-os-version', '16');
@@ -110,7 +110,7 @@ describe('TEESimulator profiles', () => {
 
     await vi.waitFor(() => expect(scriptCalls()).toHaveLength(1));
     expect(scriptCalls()[0]).toBe(script(
-      `'--edit' 'bank' '{"patchLevel":{"system":"today","boot":"no","vendor":"2026-12-05"},"osVersion":"16"}'`));
+      `'--edit' 'bank' '{"patchLevel":{"vendor":"2026-12-05"},"osVersion":"16"}'`));
   });
 
   it('renames a profile and follows it when it is the targeted one', async () => {

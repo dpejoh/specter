@@ -136,6 +136,24 @@ export function serializeSuffixedSelection(
     .join('\n');
 }
 
+/** Applies the edits made to a loaded list to the current one, which may have changed since. */
+export function mergeListEdits(loaded: string, edited: string, current: string): string {
+  const byPackage = (list: string) => new Map(
+    list.split('\n').map(s => s.trim()).filter(Boolean)
+      .map(line => [line.replace(/[!?]$/, ''), line] as const),
+  );
+  const before = byPackage(loaded);
+  const after = byPackage(edited);
+  const merged = byPackage(current);
+  for (const pkg of before.keys()) {
+    if (!after.has(pkg)) merged.delete(pkg);
+  }
+  for (const [pkg, line] of after) {
+    if (before.get(pkg) !== line) merged.set(pkg, line);
+  }
+  return [...merged.values()].sort().join('\n');
+}
+
 export function parsePlainList(raw: string): Map<string, string> {
   const map = new Map<string, string>();
   for (const line of raw.split('\n').map(s => s.trim()).filter(Boolean)) {

@@ -20,6 +20,7 @@ import {
   type AppListPageContext,
 } from './app-list-page.js';
 import {
+  mergeListEdits,
   nextCyclic,
   parseSuffixedList,
   serializeSuffixedSelection,
@@ -133,6 +134,7 @@ function dialogsContext(ctx: AppListPageContext): TargetDialogsContext {
 export function createTargetAdapter(): AppListPageAdapter {
   let profile = 'default';
   let requestedProfile = profile;
+  let loaded = '';
 
   async function showProfile(ctx: AppListPageContext, name: string): Promise<void> {
     const applyBtn = ctx.overlay.querySelector('#ta-apply') as HTMLElement & { disabled: boolean };
@@ -219,9 +221,14 @@ export function createTargetAdapter(): AppListPageAdapter {
     },
     source: {
       read: () => readTargetList(requestedProfile),
-      writeMain: content => writeTargetList(content, profile),
+      writeMain: async content => {
+        const current = await readTargetList(profile);
+        await writeTargetList(mergeListEdits(loaded, content, current), profile);
+        loaded = content;
+      },
       parse: (raw, ctx) => {
         profile = requestedProfile;
+        loaded = raw;
         return parseSuffixedList(raw, ctx.supportsPerAppMode);
       },
       serializeMain: (apps, ctx) => serializeSuffixedSelection(apps, ctx.supportsPerAppMode),

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
   listRawFails: false,
+  targetList: '',
   blacklistFile: 'com.b.app\n',
   denylist: '',
   userPkgs: null as string | null,
@@ -79,7 +80,7 @@ function execImpl(cmd: string) {
   if (cmd.includes('--list-raw')) {
     return state.listRawFails
       ? { stdout: '', stderr: 'boom', code: 1 }
-      : { stdout: TARGET_LIST, stderr: '', code: 0 };
+      : { stdout: state.targetList, stderr: '', code: 0 };
   }
   if (cmd.includes('cmd package list packages')) return { stdout: state.userPkgs ?? USER_PKGS, stderr: '', code: 0 };
   if (cmd.startsWith('cat ') && cmd.includes('blacklist.txt')) {
@@ -108,6 +109,7 @@ describe('target apps manager', () => {
   beforeEach(() => {
     document.body.innerHTML = '';
     state.listRawFails = false;
+    state.targetList = TARGET_LIST;
     state.userPkgs = null;
     state.deferPaint = false;
     state.paintCallback = null;
@@ -335,6 +337,19 @@ describe('target apps manager', () => {
     const b64 = staging.match(/printf '%s' '([^']+)'/)![1]!;
     expect(atob(b64)).toBe('com.a.app!\ncom.b.app?\ncom.c.app');
     expect(showToast).toHaveBeenCalledWith('Target list saved', expect.objectContaining({ type: 'success' }));
+  });
+
+  it('keeps apps another WebUI added or removed since the list was loaded', async () => {
+    const savedLists = () => execCalls()
+      .filter(cmd => cmd.includes('base64 -d'))
+      .map(cmd => atob(cmd.match(/printf '%s' '([^']+)'/)![1]!));
+    await openTargetAppsManager();
+
+    state.targetList = 'com.a.app!\ncom.b.app?\ncom.theirs\n';
+    click(itemByPkg('com.b.app').el);
+    click(itemByPkg('com.d.app').el);
+    click(document.querySelector('#ta-apply')!);
+    await vi.waitFor(() => expect(savedLists()).toEqual(['com.a.app!\ncom.d.app\ncom.theirs']));
   });
 
   it('switches to blacklist mode, edits it, saves it and switches back', async () => {
