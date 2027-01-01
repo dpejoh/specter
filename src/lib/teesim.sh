@@ -1,13 +1,13 @@
 # shellcheck shell=sh
-# JingMatrix TEESimulator's config.json. Specter edits only the "default"
-# profile. Writes go through TeesimConfig in classes.dex. Reads use awk, since
-# they are frequent and app_process is slow to start.
+# JingMatrix TEESimulator's config.json. Writes go through TeesimConfig in
+# classes.dex. Reads use awk, since they are frequent and app_process is slow
+# to start.
 #
 # _teesim_to_ir prints one record per line:
 #   P <id>      start of a profile
-#   M <mode>    patch | generation
 #   K <file>    keybox
 #   B <value>   patchLevel.boot
+#   N           autoIncludeNewApps is on
 #   A <entry>   one entry of apps: a package, pkg@user or uid:N
 
 _teesim_to_ir() {
@@ -76,11 +76,13 @@ _teesim_to_ir() {
           if (tok[i] == "}") i++
         } else if (tok[i] ~ /^"/) {
           val = unquote(tok[i]); i++
-          if (key == "mode") print "M " val
-          else if (key == "keybox") print "K " val
+          if (key == "keybox") print "K " val
         } else if (tok[i] == "{" || tok[i] == "[") {
           i = skip_value(i, tok, n)
-        } else i++
+        } else {
+          if (key == "autoIncludeNewApps" && tok[i] == "true") print "N"
+          i++
+        }
         if (tok[i] == ",") i++
       }
       if (tok[i] == "}") i++
@@ -185,18 +187,13 @@ _teesim_keybox_path() {
   unset _tkp_name
 }
 
-_teesim_get_mode() {
-  _tgm_file="$1"
-  [ -f "$_tgm_file" ] && [ -s "$_tgm_file" ] || { printf 'patch\n'; return 0; }
-  _tgm_val=$(_teesim_to_ir "$_tgm_file" | awk '
+# True if a profile other than the default takes in newly installed apps.
+_teesim_includes_new_apps() {
+  _teesim_to_ir "$TEESIM_CONFIG" | awk '
     /^P / { cur = substr($0, 3) }
-    cur == "default" && /^M / { print substr($0, 3); exit }
-  ') || _tgm_val=""
-  case "$_tgm_val" in
-    patch|generation) printf '%s\n' "$_tgm_val" ;;
-    *) printf 'patch\n' ;;
-  esac
-  unset _tgm_file _tgm_val
+    cur != "default" && $0 == "N" { found = 1 }
+    END { exit !found }
+  '
 }
 
 _teesim_edit() {
@@ -214,7 +211,6 @@ _teesim_edit() {
   fi
 }
 
-_teesim_commit_apps() { _teesim_edit "$1" set-apps "$2"; }
+_teesim_commit_apps() { _teesim_edit "$1" set-apps "$2" "${3:-default}"; }
 _teesim_set_patch() { _teesim_edit "$1" set-patch "$2"; }
-_teesim_set_mode() { _teesim_edit "$1" set-mode "$2"; }
 _teesim_set_keybox() { _teesim_edit "$1" set-keybox "$2"; }

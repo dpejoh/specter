@@ -12,7 +12,7 @@ const state = vi.hoisted(() => ({
 
 const {
   exec, cfgGet, fetchJson, showToast, showLoadingToast, updateToast, appendToOutput,
-  openModeDialog, openRegenerateDialog, openTeesimModeDialog,
+  openModeDialog, openRegenerateDialog, openTeesimProfiles,
 } = vi.hoisted(() => {
   const showToast = vi.fn();
   return {
@@ -27,7 +27,7 @@ const {
     appendToOutput: vi.fn(),
     openModeDialog: vi.fn(),
     openRegenerateDialog: vi.fn(),
-    openTeesimModeDialog: vi.fn(),
+    openTeesimProfiles: vi.fn(),
   };
 });
 
@@ -62,13 +62,15 @@ vi.mock('./target-apps-icons.js', () => ({
   },
 }));
 vi.mock('./target-apps-dialogs.js', () => ({
-  openModeDialog, openModeSubpage: openModeDialog, openRegenerateDialog, openTeesimModeDialog,
+  openModeDialog, openModeSubpage: openModeDialog, openRegenerateDialog,
 }));
+vi.mock('./teesim-profiles.js', () => ({ openTeesimProfiles }));
 vi.mock('./overlay-a11y.js', () => ({ setupOverlayA11y: () => () => {} }));
 vi.mock('./menu-utils.js', () => ({ closeMenu: vi.fn(), wireMenuTrigger: vi.fn() }));
 vi.mock('./material-subpages.js', () => ({}));
 
 import { openTargetAppsManager } from './target-apps.js';
+import type { TeesimProfilesContext } from './teesim-profiles.js';
 
 const TARGET_LIST = 'com.a.app!\ncom.b.app?\ncom.c.app\n';
 const USER_PKGS = 'package:com.a.app\npackage:com.b.app\npackage:com.c.app\npackage:com.d.app\n';
@@ -119,7 +121,7 @@ describe('target apps manager', () => {
     showToast.mockClear();
     openModeDialog.mockClear();
     openRegenerateDialog.mockClear();
-    openTeesimModeDialog.mockClear();
+    openTeesimProfiles.mockClear();
     window.isOverlayOpen = false;
   });
 
@@ -427,7 +429,7 @@ describe('target apps manager', () => {
 
     click(document.querySelector('#ta-mode')!);
     expect(openModeDialog).toHaveBeenCalledTimes(1);
-    expect(openTeesimModeDialog).not.toHaveBeenCalled();
+    expect(openTeesimProfiles).not.toHaveBeenCalled();
 
     click(document.querySelector('#ta-regenerate')!);
     expect(openRegenerateDialog).toHaveBeenCalledTimes(1);
@@ -438,21 +440,75 @@ describe('target apps manager', () => {
     await vi.waitFor(() => expect(listRawCalls()).toBe(before + 1));
   });
 
-  it('uses the TEESimulator mode dialog and binary toggling in json mode', async () => {
+  it('opens the TEESimulator profiles and uses binary toggling in json mode', async () => {
     state.km = { format: 'json' };
     await openTargetAppsManager();
 
     // Without per-app modes the "!" suffix is not honored: the app loads bare.
     expect(itemByPkg('com.a.app').state).toBe('bare');
-    expect(document.querySelector('#ta-mode [slot="headline"]')?.textContent).toBe('Operation Mode');
+    expect(document.querySelector('#ta-mode [slot="headline"]')?.textContent).toBe('Profiles');
 
     click(document.querySelector('#ta-mode')!);
-    expect(openTeesimModeDialog).toHaveBeenCalledTimes(1);
+    expect(openTeesimProfiles).toHaveBeenCalledTimes(1);
     expect(openModeDialog).not.toHaveBeenCalled();
 
     const circle = itemByPkg('com.a.app').el.querySelector('.ta-state-circle')!;
     click(circle);
     expect(itemByPkg('com.a.app').state).toBe('unchecked');
+  });
+
+  describe('TEESimulator profiles', () => {
+    const openProfiles = async () => {
+      state.km = { format: 'json' };
+      await openTargetAppsManager();
+      click(document.querySelector('#ta-mode')!);
+      return openTeesimProfiles.mock.calls[0]![0] as TeesimProfilesContext;
+    };
+    const title = () => document.querySelector('.ta-title, #ta-title')?.textContent;
+    const regenerate = () => document.querySelector<HTMLElement>('#ta-regenerate')!;
+
+    it('reads and applies the apps of the chosen profile', async () => {
+      const profiles = await openProfiles();
+      profiles.setProfile('bank');
+      await vi.waitFor(() => expect(title()).toBe('App Targeting: bank'));
+
+      expect(profiles.getProfile()).toBe('bank');
+      expect(regenerate().hidden).toBe(true);
+      expect(execCalls().some(cmd => cmd.endsWith("--list-raw 'bank'"))).toBe(true);
+
+      click(document.querySelector('#ta-apply')!);
+      await vi.waitFor(() => {
+        expect(execCalls().some(cmd => cmd.includes('--set') && cmd.endsWith("'bank'"))).toBe(true);
+      });
+    });
+
+    it('goes back to the default profile', async () => {
+      const profiles = await openProfiles();
+      profiles.setProfile('bank');
+      await vi.waitFor(() => expect(title()).toBe('App Targeting: bank'));
+      profiles.setProfile('default');
+      await vi.waitFor(() => expect(title()).toBe('App Targeting'));
+      expect(regenerate().hidden).toBe(false);
+    });
+
+    it('keeps the current profile when the chosen one cannot be read', async () => {
+      const profiles = await openProfiles();
+      state.listRawFails = true;
+      profiles.setProfile('bank');
+      await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith('Failed to load apps', expect.anything()));
+      expect(profiles.getProfile()).toBe('default');
+      expect(title()).toBe('App Targeting');
+    });
+
+    it('leaves the blacklist before opening the profiles', async () => {
+      state.km = { format: 'json' };
+      await openTargetAppsManager();
+      click(document.querySelector('#ta-toggle-mode')!);
+      await vi.waitFor(() => expect(title()).not.toBe('App Targeting'));
+      click(document.querySelector('#ta-mode')!);
+      await vi.waitFor(() => expect(title()).toBe('App Targeting'));
+      expect(openTeesimProfiles).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('shows a load error when the target list cannot be read', async () => {

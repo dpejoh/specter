@@ -65,8 +65,26 @@ for _patch in today no harvested system_property YYYY-MM YYYY-MM-05 YYYY-MM-DD 2
   assert_accepted "patch level $_patch"
 done
 
-ksm_set_mode generation
+run_feature teesim_profiles.sh --edit default '{"mode":"generation"}' >/dev/null
 assert_accepted "generation mode"
+
+printf 'com.bank\n' > "$TEST_ROOT/bank.txt"
+run_feature target.sh --set "$TEST_ROOT/bank.txt" bank >/dev/null
+assert_accepted "new profile"
+
+_hash=$(printf '%064d' 7)
+for _edit in '{"autoIncludeNewApps":true}' \
+  '{"patchLevel":{"system":"","vendor":"today","boot":"2026-11-05"}}' \
+  '{"osVersion":"15"}' '{"osVersion":"harvested"}' '{"osVersion":""}' \
+  "{\"verifiedBootHash\":\"$_hash\"}"; do
+  run_feature teesim_profiles.sh --edit bank "$_edit" >/dev/null
+  assert_accepted "profile edit $_edit"
+done
+
+run_feature teesim_profiles.sh --rename bank money >/dev/null
+assert_accepted "renamed profile"
+run_feature teesim_profiles.sh --delete money >/dev/null
+assert_accepted "deleted profile"
 
 cleanup
 done_testing

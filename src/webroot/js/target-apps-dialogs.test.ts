@@ -53,7 +53,7 @@ vi.mock('./terminal.js', () => ({ appendToOutput }));
 vi.mock('./dialog.js', () => ({ showDialog }));
 vi.mock('./subpage.js', () => ({ openSubPage }));
 
-import { openModeDialog, openModeSubpage, openRegenerateDialog, openTeesimModeDialog } from './target-apps-dialogs.js';
+import { openModeDialog, openModeSubpage, openRegenerateDialog } from './target-apps-dialogs.js';
 import type { TargetDialogsContext } from './target-apps-dialogs.js';
 import type { TargetApp } from './target-apps.js';
 
@@ -75,8 +75,6 @@ function makeCtx(apps: TargetApp[] = []): TargetDialogsContext & {
 }
 
 const click = (el: Element) => el.dispatchEvent(new Event('click', { bubbles: true }));
-const segBtn = (root: HTMLElement, value: string) =>
-  root.querySelector(`md-outlined-segmented-button[value="${value}"]`)!;
 
 describe('target apps dialogs', () => {
   beforeEach(() => {
@@ -194,59 +192,6 @@ describe('target apps dialogs', () => {
     expect(ctx.list.style.display).toBe('');
   });
 
-  it('teesim dialog reflects the current mode and applies a new one', async () => {
-    h.execImpl = async (cmd: string) => cmd.includes('--get')
-      ? { stdout: 'generation\n', stderr: '', code: 0 }
-      : { stdout: '', stderr: '', code: 0 };
-    openTeesimModeDialog();
-    const d = h.lastDialog!;
-
-    await vi.waitFor(() => {
-      expect((segBtn(d, 'generation') as HTMLElement & { selected: boolean }).selected).toBe(true);
-    });
-
-    const patchBtn = segBtn(d, 'patch') as HTMLElement & { selected: boolean };
-    patchBtn.selected = true;
-    (segBtn(d, 'generation') as HTMLElement & { selected: boolean }).selected = false;
-    const apply = d.querySelector('#ta-teesim-mode-apply') as HTMLElement & { disabled: boolean };
-    click(apply);
-    expect(apply.disabled).toBe(true);
-    expect(showLoadingToast).toHaveBeenCalledTimes(1);
-    expect(updateToast).not.toHaveBeenCalled();
-
-    await vi.waitFor(() => {
-      expect(showToast).toHaveBeenCalledWith('Operation mode saved', expect.objectContaining({ type: 'success' }));
-    });
-    expect(spawnCommand).toHaveBeenCalledWith(expect.stringContaining("--set 'patch'"));
-    expect(updateToast).toHaveBeenCalledWith(
-      expect.anything(), 'Operation mode saved', expect.objectContaining({ type: 'success' }));
-    expect(d.close).toHaveBeenCalled();
-    expect(apply.disabled).toBe(false);
-  });
-
-  it('teesim dialog surfaces set failures and stays open', async () => {
-    h.execImpl = async (cmd: string) => cmd.includes('--get')
-      ? { stdout: 'patch', stderr: '', code: 0 }
-      : { stdout: '', stderr: 'mode locked', code: 1 };
-    openTeesimModeDialog();
-    const d = h.lastDialog!;
-
-    click(d.querySelector('#ta-teesim-mode-apply')!);
-    await vi.waitFor(() => {
-      expect(showToast).toHaveBeenCalledWith('mode locked', expect.objectContaining({ type: 'error' }));
-    });
-    expect(updateToast).toHaveBeenCalledWith(
-      expect.anything(), 'mode locked', expect.objectContaining({ type: 'error' }));
-    expect(d.close).not.toHaveBeenCalled();
-    expect((d.querySelector('#ta-teesim-mode-apply') as HTMLElement & { disabled: boolean }).disabled).toBe(false);
-  });
-
-  it('teesim dialog does nothing without a module dir', () => {
-    h.moduleDir = null;
-    openTeesimModeDialog();
-    expect(showDialog).not.toHaveBeenCalled();
-  });
-
   it('mode subpage saves bare and conditional through their radio callbacks', async () => {
     const ctx = makeCtx();
     await openModeDialog(ctx);
@@ -325,175 +270,5 @@ describe('target apps dialogs', () => {
     click(h.lastDialog!.querySelector('.dialog-action-close')!);
     expect(h.lastDialog!.close).toHaveBeenCalled();
     expect(exec).not.toHaveBeenCalled();
-  });
-
-  it('teesim ignores a late mode read once the user has picked a value', async () => {
-    let resolveGet!: (result: { stdout: string; stderr: string; code: number }) => void;
-    h.execImpl = (cmd: string) => cmd.includes('--get')
-      ? new Promise(resolve => { resolveGet = resolve; })
-      : Promise.resolve({ stdout: '', stderr: '', code: 0 });
-    openTeesimModeDialog();
-    const d = h.lastDialog!;
-
-    click(segBtn(d, 'generation'));
-    resolveGet({ stdout: 'generation\n', stderr: '', code: 0 });
-    await new Promise(resolve => setTimeout(resolve, 0));
-
-    expect((segBtn(d, 'generation') as HTMLElement & { selected?: boolean }).selected).toBeUndefined();
-    expect(segBtn(d, 'patch').hasAttribute('selected')).toBe(true);
-  });
-
-  it('teesim ignores unknown mode output from the getter', async () => {
-    h.execImpl = async (cmd: string) => cmd.includes('--get')
-      ? { stdout: 'mystery\n', stderr: '', code: 0 }
-      : { stdout: '', stderr: '', code: 0 };
-    openTeesimModeDialog();
-    const d = h.lastDialog!;
-
-    await new Promise(resolve => setTimeout(resolve, 0));
-    expect((segBtn(d, 'patch') as HTMLElement & { selected?: boolean }).selected).toBeUndefined();
-    expect(segBtn(d, 'patch').hasAttribute('selected')).toBe(true);
-    expect(segBtn(d, 'generation').hasAttribute('selected')).toBe(false);
-  });
-
-  it('teesim survives a failing getter and closes from the cancel button', async () => {
-    h.execImpl = async (cmd: string) => {
-      if (cmd.includes('--get')) throw new Error('no shell');
-      return { stdout: '', stderr: '', code: 0 };
-    };
-    openTeesimModeDialog();
-    const d = h.lastDialog!;
-
-    await new Promise(resolve => setTimeout(resolve, 0));
-    click(d.querySelector('.dialog-action-close')!);
-    expect(d.close).toHaveBeenCalled();
-  });
-
-  it('teesim ignores Apply while the button is disabled', async () => {
-    openTeesimModeDialog();
-    const d = h.lastDialog!;
-    const apply = d.querySelector('#ta-teesim-mode-apply') as HTMLElement & { disabled: boolean };
-    apply.disabled = true;
-
-    click(apply);
-    await new Promise(resolve => setTimeout(resolve, 0));
-    expect(spawnCommand.mock.calls.some(([cmd]) => String(cmd).includes('--set'))).toBe(false);
-    expect(showLoadingToast).not.toHaveBeenCalled();
-  });
-
-  it('teesim falls back to patch when no segmented button is selected', async () => {
-    openTeesimModeDialog();
-    const d = h.lastDialog!;
-    d.querySelectorAll('#ta-teesim-mode-set md-outlined-segmented-button').forEach(b => {
-      (b as HTMLElement & { selected: boolean }).selected = false;
-    });
-
-    click(d.querySelector('#ta-teesim-mode-apply')!);
-    await vi.waitFor(() => {
-      expect(showToast).toHaveBeenCalledWith('Operation mode saved', expect.objectContaining({ type: 'success' }));
-    });
-    expect(spawnCommand).toHaveBeenCalledWith(expect.stringContaining("--set 'patch'"));
-  });
-
-  it('teesim shows a generic error when the failure has no stderr', async () => {
-    h.execImpl = async (cmd: string) => cmd.includes('--get')
-      ? { stdout: 'patch', stderr: '', code: 0 }
-      : { stdout: '', stderr: '   ', code: 7 };
-    openTeesimModeDialog();
-    const d = h.lastDialog!;
-
-    click(d.querySelector('#ta-teesim-mode-apply')!);
-    await vi.waitFor(() => {
-      expect(showToast).toHaveBeenCalledWith('Failed', expect.objectContaining({ type: 'error' }));
-    });
-    expect(updateToast).toHaveBeenCalledWith(
-      expect.anything(), 'Failed', expect.objectContaining({ type: 'error' }));
-    expect(d.close).not.toHaveBeenCalled();
-    expect((d.querySelector('#ta-teesim-mode-apply') as HTMLElement & { disabled: boolean }).disabled).toBe(false);
-  });
-
-  it('teesim recovers when the set command rejects', async () => {
-    h.execImpl = async (cmd: string) => {
-      if (cmd.includes('--get')) return { stdout: 'patch', stderr: '', code: 0 };
-      throw new Error('offline');
-    };
-    openTeesimModeDialog();
-    const d = h.lastDialog!;
-
-    click(d.querySelector('#ta-teesim-mode-apply')!);
-    await vi.waitFor(() => {
-      expect(showToast).toHaveBeenCalledWith('Failed', expect.objectContaining({ type: 'error' }));
-    });
-    expect(updateToast).toHaveBeenCalledWith(
-      expect.anything(), 'Failed', expect.objectContaining({ type: 'error' }));
-    expect(d.close).not.toHaveBeenCalled();
-    expect((d.querySelector('#ta-teesim-mode-apply') as HTMLElement & { disabled: boolean }).disabled).toBe(false);
-  });
-
-  it('teesim paints themed segmented buttons and skips unknown or partial values', () => {
-    const style = document.documentElement.style;
-    style.setProperty('--md-sys-color-primary', '#123456');
-    style.setProperty('--md-sys-color-on-primary', '#ffffff');
-    style.setProperty('--md-sys-color-error', '#990000');
-    style.setProperty('--md-sys-color-on-error', '#ffeeee');
-
-    showDialog.mockImplementationOnce((_title: string, body: string, actions: string) => {
-      const el = document.createElement('div') as unknown as HTMLElement & { close: ReturnType<typeof vi.fn> };
-      el.innerHTML = body + actions;
-      el.querySelector('#ta-teesim-mode-set')!.insertAdjacentHTML(
-        'beforeend',
-        '<md-outlined-segmented-button value="mystery"></md-outlined-segmented-button>' +
-        '<md-outlined-segmented-button value="conditional"></md-outlined-segmented-button>' +
-        '<md-outlined-segmented-button></md-outlined-segmented-button>',
-      );
-      el.close = vi.fn();
-      document.body.appendChild(el);
-      h.lastDialog = el;
-      return el;
-    });
-
-    try {
-      openTeesimModeDialog();
-      const d = h.lastDialog!;
-      const patch = segBtn(d, 'patch') as HTMLElement;
-      expect(patch.classList.contains('segmented-flex')).toBe(true);
-      expect(patch.style.getPropertyValue('--md-outlined-segmented-button-selected-container-color'))
-        .toBe('#123456');
-      expect(patch.style.getPropertyValue('--md-outlined-segmented-button-selected-label-text-color'))
-        .toBe('#ffffff');
-
-      const generation = segBtn(d, 'generation') as HTMLElement;
-      expect(generation.style.getPropertyValue('--md-outlined-segmented-button-selected-container-color'))
-        .toBe('#990000');
-
-      const mystery = segBtn(d, 'mystery') as HTMLElement;
-      expect(mystery.classList.contains('segmented-flex')).toBe(false);
-
-      const conditional = segBtn(d, 'conditional') as HTMLElement;
-      expect(conditional.classList.contains('segmented-flex')).toBe(false);
-
-      const noValue = d.querySelector('md-outlined-segmented-button:not([value])') as HTMLElement;
-      expect(noValue.classList.contains('segmented-flex')).toBe(false);
-    } finally {
-      for (const prop of [
-        '--md-sys-color-primary', '--md-sys-color-on-primary',
-        '--md-sys-color-error', '--md-sys-color-on-error',
-      ]) style.removeProperty(prop);
-    }
-  });
-
-  it('teesim skips painting when the foreground colour is missing', () => {
-    const style = document.documentElement.style;
-    style.setProperty('--md-sys-color-primary', '#123456');
-
-    try {
-      openTeesimModeDialog();
-      const patch = segBtn(h.lastDialog!, 'patch') as HTMLElement;
-      expect(patch.classList.contains('segmented-flex')).toBe(false);
-      expect(patch.style.getPropertyValue('--md-outlined-segmented-button-selected-container-color'))
-        .toBe('');
-    } finally {
-      style.removeProperty('--md-sys-color-primary');
-    }
   });
 });

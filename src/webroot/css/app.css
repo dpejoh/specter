@@ -1402,13 +1402,6 @@ sp-snackbar.sp-snackbar--error .sp-snackbar__leading md-icon {
   line-height: 1.4;
 }
 
-.ta-mode-content {
-  min-width: min(360px, calc(100vw - 96px));
-}
-.ta-mode-desc {
-  margin-top: 0;
-  margin-bottom: 16px;
-}
 /* ===== Target App Overlay ===== */
 
 .ta-overlay {

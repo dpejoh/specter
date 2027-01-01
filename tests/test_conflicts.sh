@@ -4,8 +4,9 @@ bootstrap
 source_libs
 mk_module teesim "TEESimulator"
 mkdir -p "$TEESIM_DIR"
+printf '{}\n' > "$MODULES_BASE/teesim/config.default.json"
 cat > "$CONFIG_DIR/conflicts.txt" << 'EOF'
-teesim|TEESimulator WebUI|passive|security_patch,teesim_mode|
+teesim|TEESimulator WebUI|passive|security_patch,teesim_profiles|
 EOF
 
 set_cfg "toggle_action_security_patch" "1"
@@ -25,16 +26,16 @@ assert_eq "specter priority: security_patch runs" "run" "$_fsr3"
 assert_contains "status: teesim listed" "$(conflict_status_json)" '"key":"teesim"'
 assert_contains "status: module priority" "$(conflict_status_json)" '"prioritySpecter":true'
 
-# teesim_mode gate
+# teesim_profiles gate
 set_cfg "conflict_teesim" "priority_module"
-run_feature teesim_mode.sh --set generation >/dev/null 2>&1
-assert_exit_code "mode: write refused when claimed" 1 "$?"
-run_feature teesim_mode.sh --get >/dev/null 2>&1
-assert_exit_code "mode: readable when claimed" 0 "$?"
+run_feature teesim_profiles.sh --edit default '{}' >/dev/null 2>&1
+assert_exit_code "profiles: write refused when claimed" 1 "$?"
+run_feature teesim_profiles.sh --get >/dev/null 2>&1
+assert_exit_code "profiles: readable when claimed" 0 "$?"
 
 set_cfg "conflict_teesim" "priority_specter"
-run_feature teesim_mode.sh --get >/dev/null 2>&1
-assert_exit_code "mode: allowed when specter priority" 0 "$?"
+run_feature teesim_profiles.sh --get >/dev/null 2>&1
+assert_exit_code "profiles: allowed when specter priority" 0 "$?"
 
 # modules that will not run after the next boot claim nothing
 set_cfg "conflict_teesim" "priority_module"

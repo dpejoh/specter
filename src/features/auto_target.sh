@@ -47,6 +47,11 @@ fi
 
 _ADDS="$SPECTER_DIR/.auto_target_adds.$$"
 : > "$_ADDS"
+_CANDIDATES="$TEMP_LIST"
+if [ "$KSM" = "teesim" ] && _teesim_includes_new_apps; then
+  log_d "AUTO_TARGET" "another TEESimulator profile includes new apps"
+  _CANDIDATES=/dev/null
+fi
 
 _suffix=""
 if [ "$KSM_PER_APP_MODES" = "1" ]; then
@@ -106,7 +111,7 @@ _new_count=$(awk -v bl_file="$BLACKLIST" \
   END {
     print added
   }
-' "$TEMP_LIST")
+' "$_CANDIDATES")
 
 [ "${_new_count:-0}" -gt 0 ] && log_i "AUTO_TARGET" "Added $_new_count new package(s)"
 

@@ -283,8 +283,7 @@ ksm_commit_targets() {
 # Commit a desired flat package list (one per line, optional !/? suffix) while
 # preserving configuration the flat list cannot express:
 #  - txt: [name.xml] keybox scoping sections and their member packages
-#  - json: non-default TEESimulator profiles (only the default profile's apps
-#    are managed; ksm_read_targets_raw already returns default-only)
+#  - json: the other TEESimulator profiles ($2 names the one to write)
 #  - toml: no sections, same as ksm_commit_targets
 ksm_commit_targets_merge() {
   _kcm_src="$1"
@@ -297,7 +296,7 @@ ksm_commit_targets_merge() {
         ksm_commit_targets "$_kcm_src" || { unset _kcm_src; return 1; }
       fi
       ;;
-    json) _teesim_commit_apps "$KSM_TARGETS" "$_kcm_src" || { unset _kcm_src; return 1; } ;;
+    json) _teesim_commit_apps "$KSM_TARGETS" "$_kcm_src" "${2:-default}" || { unset _kcm_src; return 1; } ;;
     toml) ksm_commit_targets "$_kcm_src" || { unset _kcm_src; return 1; } ;;
   esac
   unset _kcm_src
@@ -393,20 +392,6 @@ ksm_set_security_patch() {
       ;;
   esac
   unset _ksp_date
-}
-
-ksm_get_mode() {
-  case "$KSM_FORMAT" in
-    json) _teesim_get_mode "$KSM_TARGETS" ;;
-    *) printf '' ;;
-  esac
-}
-
-ksm_set_mode() {
-  case "$KSM_FORMAT" in
-    json) _teesim_set_mode "$KSM_TARGETS" "$1" ;;
-    *) return 1 ;;
-  esac
 }
 
 ksm_get_trust_field() {
