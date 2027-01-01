@@ -46,5 +46,20 @@ assert_eq "only free apps added" "com.a com.b" "$(_teesim_read_apps "$TEESIM_CON
 setup '{"version":1,"profiles":{"default backup":{"keybox":"keybox.xml","mode":"generation","apps":["com.b"]},"default":{"keybox":"keybox.xml","mode":"patch","apps":["com.a"]}}}'
 assert_eq "profile name with a space is not default" "patch" "$(ksm_get_mode)"
 
+setup '{"version":1,"profiles":{"default":{"keybox":"pixel.xml","apps":["com.a"]}}}'
+run_feature security_patch.sh --set YYYY-MM-05 >/dev/null
+assert_contains "template written, system without the day" "$(tr -d ' \n' < "$TEESIM_CONFIG")" '"patchLevel":{"system":"YYYY-MM","vendor":"YYYY-MM-05","boot":"YYYY-MM-05"}'
+assert_refused "unknown patch value" run_feature security_patch.sh --set latest
+assert_refused "impossible month" run_feature security_patch.sh --set 2026-13-05
+SPECTER_FIRST_BOOT=1 run_feature security_patch.sh >/dev/null
+assert_eq "first boot keeps a template" "YYYY-MM-05" "$(ksm_get_security_patch)"
+
+printf '<AndroidAttestation>new</AndroidAttestation>\n' > "$TEST_ROOT/new.xml"
+ksm_install_keybox "$TEST_ROOT/new.xml" copy
+assert_contains "keybox written to the profile's file" "$(cat "$TEESIM_DIR/pixel.xml")" "new"
+assert_contains "profile keeps its keybox name" "$(cat "$TEESIM_CONFIG")" '"keybox": "pixel.xml"'
+setup '{"version":1,"profiles":{"default":{"keybox":"../pixel.xml","apps":["com.a"]}}}'
+assert_eq "keybox outside the directory ignored" "$TEESIM_KEYBOX" "$KSM_KEYBOX"
+
 cleanup
 done_testing

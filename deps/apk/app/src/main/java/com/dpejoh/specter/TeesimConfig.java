@@ -31,6 +31,9 @@ import java.util.Set;
  */
 public final class TeesimConfig {
     private static final String DEFAULT = "default";
+    /** PATCH_RE in TEESimulator's module/webroot/js/domain/schema.js. */
+    private static final String PATCH = "today|no|harvested|system_property"
+            + "|(\\d{4}|YYYY)-(0[1-9]|1[0-2]|MM)(-(0[1-9]|[12]\\d|3[01]|DD))?";
 
     private final File config;
     private final File seed;
@@ -121,10 +124,10 @@ public final class TeesimConfig {
     }
 
     private static void setPatch(JSONObject profile, String patch) throws JSONException {
-        boolean isDate = patch.matches("\\d{4}-\\d{2}-\\d{2}");
+        if (!patch.matches(PATCH)) throw new IllegalArgumentException("invalid patch level " + patch);
         JSONObject level = profile.optJSONObject("patchLevel");
         if (level == null) level = new JSONObject();
-        level.put("system", isDate ? patch.substring(0, 7) : patch);
+        level.put("system", patch.replaceFirst("^(.{4}-.{2})-.{2}$", "$1"));
         level.put("vendor", patch);
         level.put("boot", patch);
         profile.put("patchLevel", level);

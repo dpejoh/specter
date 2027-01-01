@@ -20,8 +20,52 @@ function isDatePatchValue(val: string): boolean {
     && date.getUTCDate() === day;
 }
 
-function isOmkPatchValue(val: string): boolean {
-  return val === 'auto' || val === 'latest' || isDatePatchValue(val);
+// PATCH_RE in TEESimulator's module/webroot/js/domain/schema.js
+const TEESIM_PATCH = /^(today|no|harvested|system_property|(\d{4}|YYYY)-(0[1-9]|1[0-2]|MM)(-(0[1-9]|[12]\d|3[01]|DD))?)$/;
+
+interface PatchField {
+  valid: (val: string) => boolean;
+  label: string;
+  helper: string;
+  invalid: string;
+  freeText: boolean;
+  shortcuts: { value: string; label: string }[];
+}
+
+function patchFieldFor(backend: string | undefined): PatchField {
+  if (backend === 'omk') {
+    return {
+      valid: val => val === 'auto' || val === 'latest' || isDatePatchValue(val),
+      label: t('sp_dialog_label_omk', 'Security Patch'),
+      helper: t('sp_helper_omk', 'auto, latest, or YYYY-MM-DD'),
+      invalid: t('sp_invalid_omk', 'Use auto, latest, or YYYY-MM-DD'),
+      freeText: true,
+      shortcuts: [
+        { value: 'auto', label: t('sp_auto', 'Auto') },
+        { value: 'latest', label: t('sp_latest', 'Latest') },
+      ],
+    };
+  }
+  if (backend === 'teesim') {
+    const helper = t('sp_helper_teesim', 'Use YYYY-MM-DD, YYYY-MM, or one of the values below.');
+    return {
+      valid: val => TEESIM_PATCH.test(val),
+      label: t('sp_dialog_label_omk', 'Security Patch'),
+      helper,
+      invalid: helper,
+      freeText: true,
+      shortcuts: ['YYYY-MM-05', 'today', 'system_property', 'harvested', 'no']
+        .map(value => ({ value, label: value })),
+    };
+  }
+  return {
+    valid: isDatePatchValue,
+    label: t('sp_dialog_label', 'Security Patch Date'),
+    helper: t('sp_helper_date', 'Use YYYY-MM-DD.'),
+    invalid: t('sp_invalid_date', 'Invalid date format (use YYYY-MM-DD)'),
+    freeText: false,
+    shortcuts: [],
+  };
 }
 
 function formatDateInput(raw: string): string {
@@ -45,18 +89,10 @@ export async function openSecurityPatchPage() {
   // only then do the keystore-manager fetch and security-patch read run.
   // The real form replaces the skeleton when both have landed.
   let loading = true;
-  let isOmk = false;
-  const valid = (val: string) => (isOmk ? isOmkPatchValue(val) : isDatePatchValue(val));
+  let field = patchFieldFor(undefined);
   let value = defaultSecurityPatch();
 
-  const labelFor = (omk: boolean) => (omk
-    ? t('sp_dialog_label_omk', 'Security Patch')
-    : t('sp_dialog_label', 'Security Patch Date'));
-  const helperFor = (omk: boolean) => (omk
-    ? t('sp_helper_omk', 'auto, latest, or YYYY-MM-DD')
-    : t('sp_helper_date', 'Use YYYY-MM-DD.'));
   const placeholder = t('sp_placeholder', 'YYYY-MM-DD');
-  let helper = helperFor(false);
 
   let inputEl: HTMLInputElement | null = null;
   let helpEl: HTMLElement | null = null;
@@ -74,7 +110,7 @@ export async function openSecurityPatchPage() {
     inputEl.classList.toggle('subpage-inline-input--invalid', !!message);
     inputEl.setAttribute('aria-invalid', message ? 'true' : 'false');
     helpEl.classList.toggle('supporting-text--error', !!message);
-    helpEl.textContent = message || helper;
+    helpEl.textContent = message || field.helper;
   };
 
   const renderSkeletonRow = (container: HTMLElement, kind: 'input' | 'action'): HTMLElement => {
@@ -179,7 +215,7 @@ export async function openSecurityPatchPage() {
       const { stdout } = await exec(`sh ${scriptPath} --fetch 2>/dev/null || echo ""`);
       closeToast(fetchingToast);
       const next = stdout.trim();
-      if (valid(next)) {
+      if (field.valid(next)) {
         applyValue(next);
         showToast(t('sp_fetched', 'Latest security patch fetched'), {
           icon: 'check_circle', type: 'success', autoCloseDelay: 2500,
@@ -271,7 +307,7 @@ export async function openSecurityPatchPage() {
     row.id = 'sp-input-row';
     row.setAttribute('variant', 'custom');
     row.setAttribute('stacked', '');
-    row.setAttribute('headline', labelFor(isOmk));
+    row.setAttribute('headline', field.label);
 
     const icon = document.createElement('md-icon');
     icon.setAttribute('slot', 'icon');
@@ -284,7 +320,7 @@ export async function openSecurityPatchPage() {
     help.className = 'supporting-text';
     help.setAttribute('slot', 'supporting');
     help.setAttribute('aria-live', 'polite');
-    help.textContent = helper;
+    help.textContent = field.helper;
     row.append(help);
 
     const stack = document.createElement('div');
@@ -297,18 +333,19 @@ export async function openSecurityPatchPage() {
         class="sp-date-input"
         value="${value}"
         placeholder="${placeholder}"
-        maxlength="10"
-        inputmode="${isOmk ? 'text' : 'numeric'}"
+        maxlength="${field.freeText ? 15 : 10}"
+        inputmode="${field.freeText ? 'text' : 'numeric'}"
         autocapitalize="none"
         autocomplete="off"
         spellcheck="false"
-        aria-label="${labelFor(isOmk)}"
+        aria-label="${field.label}"
         aria-describedby="sp-input-help"
       />
-      ${isOmk ? `
+      ${field.shortcuts.length ? `
         <div class="sp-quick-row">
-          <button type="button" class="sp-quick-chip" data-value="auto" aria-pressed="false">${t('sp_auto', 'Auto')}</button>
-          <button type="button" class="sp-quick-chip" data-value="latest" aria-pressed="false">${t('sp_latest', 'Latest')}</button>
+          ${field.shortcuts.map(({ value: shortcut, label }) => `
+            <button type="button" class="sp-quick-chip" data-value="${shortcut}" aria-pressed="false">${label}</button>
+          `).join('')}
         </div>
       ` : ''}
     `;
@@ -323,7 +360,7 @@ export async function openSecurityPatchPage() {
 
     inputEl?.addEventListener('input', () => {
       if (!inputEl) return;
-      if (!isOmk) {
+      if (!field.freeText) {
         const formatted = formatDateInput(inputEl.value);
         if (formatted !== inputEl.value) inputEl.value = formatted;
       }
@@ -390,12 +427,9 @@ export async function openSecurityPatchPage() {
       saveFab?.setAttribute('disabled', '');
       saveFab?.addEventListener('click', async () => {
         const next = (inputEl?.value ?? value).trim();
-        if (!valid(next)) {
-          const message = isOmk
-            ? t('sp_invalid_omk', 'Use auto, latest, or YYYY-MM-DD')
-            : t('sp_invalid_date', 'Invalid date format (use YYYY-MM-DD)');
-          setInputError(message);
-          showToast(message, { icon: 'error', type: 'error', autoCloseDelay: 3000 });
+        if (!field.valid(next)) {
+          setInputError(field.invalid);
+          showToast(field.invalid, { icon: 'error', type: 'error', autoCloseDelay: 3000 });
           return;
         }
 
@@ -442,9 +476,8 @@ export async function openSecurityPatchPage() {
         .catch(() => ''),
     ]);
 
-    isOmk = km?.id === 'omk';
-    helper = helperFor(isOmk);
-    if (current && valid(current)) value = current;
+    field = patchFieldFor(km?.id);
+    if (current && field.valid(current)) value = current;
 
     loading = false;
     if (inputMount) renderInputField(inputMount);

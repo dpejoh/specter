@@ -248,6 +248,32 @@ describe('security patch subpage', () => {
     expect(chips.every(chip => chip.getAttribute('aria-pressed') === 'false')).toBe(true);
   });
 
+  it('offers and saves TEESimulator patch values', async () => {
+    fetchJson.mockResolvedValue({ id: 'teesim' });
+    exec.mockResolvedValue({ stdout: 'YYYY-MM-05', stderr: '', code: 0 });
+    await openSecurityPatchPage();
+    const { host } = mountItem(config(), 0, 0, true);
+    const fab = mountFab(config());
+    await flushInitialLoad();
+
+    const input = host.querySelector<HTMLInputElement>('#sp-input')!;
+    const save = fab.querySelector<HTMLElement>('#sp-save-fab')!;
+    expect(input.value).toBe('YYYY-MM-05');
+    expect(host.querySelector('.sp-quick-chip.is-selected')?.textContent).toBe('YYYY-MM-05');
+
+    host.querySelector<HTMLButtonElement>('[data-value="system_property"]')!.click();
+    save.click();
+    await paint();
+    expect(spawnCommand.mock.calls[0]![0]).toContain("--set 'system_property'");
+
+    spawnCommand.mockClear();
+    input.value = 'latest';
+    save.click();
+    await paint();
+    expect(spawnCommand).not.toHaveBeenCalled();
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+  });
+
   it('shows the skeleton first and starts loading only after paint', async () => {
     let resolveExec!: (value: { stdout: string; stderr: string; code: number }) => void;
     exec.mockImplementation(() => new Promise(resolve => { resolveExec = resolve; }));

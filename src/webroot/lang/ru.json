@@ -137,6 +137,7 @@
   "sp_invalid_omk": "Используйте auto, latest или ГГГГ-ММ-ДД",
   "sp_helper_omk": "auto, latest или ГГГГ-ММ-ДД",
   "sp_helper_date": "Используйте YYYY-MM-DD.",
+  "sp_helper_teesim": "Используйте YYYY-MM-DD, YYYY-MM или одно из значений ниже.",
   "sp_auto": "Авто",
   "sp_latest": "Последняя",
   "sp_use_device": "Использовать дату устройства",

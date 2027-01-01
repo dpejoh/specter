@@ -137,6 +137,7 @@
   "sp_invalid_omk": "Otomatik, güncel, veya YYYY-AA-GG",
   "sp_helper_omk": "Otomatik, güncel, veya YYYY-AA-GG",
   "sp_helper_date": "YYYY-MM-DD kullanın.",
+  "sp_helper_teesim": "YYYY-MM-DD, YYYY-MM veya aşağıdaki değerlerden birini kullanın.",
   "sp_auto": "Otomatik",
   "sp_latest": "En son",
   "sp_use_device": "Cihaz tarihini kullan",

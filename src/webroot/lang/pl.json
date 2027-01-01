@@ -137,6 +137,7 @@
   "sp_invalid_omk": "Użyj auto, latest lub RRRR-MM-DD",
   "sp_helper_omk": "auto, latest lub RRRR-MM-DD",
   "sp_helper_date": "Użyj formatu YYYY-MM-DD.",
+  "sp_helper_teesim": "Użyj YYYY-MM-DD, YYYY-MM lub jednej z wartości poniżej.",
   "sp_auto": "Automatycznie",
   "sp_latest": "Najnowsza",
   "sp_use_device": "Użyj daty urządzenia",

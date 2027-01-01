@@ -6,6 +6,7 @@
 # _teesim_to_ir prints one record per line:
 #   P <id>      start of a profile
 #   M <mode>    patch | generation
+#   K <file>    keybox
 #   B <value>   patchLevel.boot
 #   A <entry>   one entry of apps: a package, pkg@user or uid:N
 
@@ -76,6 +77,7 @@ _teesim_to_ir() {
         } else if (tok[i] ~ /^"/) {
           val = unquote(tok[i]); i++
           if (key == "mode") print "M " val
+          else if (key == "keybox") print "K " val
         } else if (tok[i] == "{" || tok[i] == "[") {
           i = skip_value(i, tok, n)
         } else i++
@@ -164,14 +166,23 @@ _teesim_get_boot_patch() {
     cur == "default" && /^B / { print substr($0, 3); exit }
   ') || _tgp_val=""
   case "$_tgp_val" in
-    [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]|today|no|harvested|system_property)
-      printf '%s\n' "$_tgp_val"
-      unset _tgp_file _tgp_val
-      return 0
-      ;;
+    ""|*[!A-Za-z0-9_-]*) unset _tgp_file _tgp_val; return 1 ;;
   esac
+  printf '%s\n' "$_tgp_val"
   unset _tgp_file _tgp_val
-  return 1
+}
+
+_teesim_keybox_path() {
+  _tkp_name=$(_teesim_to_ir "$TEESIM_CONFIG" | awk '
+    /^P / { cur = substr($0, 3) }
+    cur == "default" && /^K / { print substr($0, 3); exit }
+  ') || _tkp_name=""
+  case "$_tkp_name" in
+    *[!A-Za-z0-9._-]*) printf '%s\n' "$TEESIM_KEYBOX" ;;
+    *.xml) printf '%s\n' "$TEESIM_DIR/$_tkp_name" ;;
+    *) printf '%s\n' "$TEESIM_KEYBOX" ;;
+  esac
+  unset _tkp_name
 }
 
 _teesim_get_mode() {
@@ -206,4 +217,4 @@ _teesim_edit() {
 _teesim_commit_apps() { _teesim_edit "$1" set-apps "$2"; }
 _teesim_set_patch() { _teesim_edit "$1" set-patch "$2"; }
 _teesim_set_mode() { _teesim_edit "$1" set-mode "$2"; }
-_teesim_ensure_keybox_field() { _teesim_edit "$1" set-keybox keybox.xml; }
+_teesim_set_keybox() { _teesim_edit "$1" set-keybox "$2"; }

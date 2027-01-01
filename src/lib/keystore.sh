@@ -85,7 +85,7 @@ detect_keystore_manager() {
       KSM_NAME=$(_teesim_prop)
       [ -n "$KSM_NAME" ] || KSM_NAME="TEESimulator"
       KSM_DIR="$TEESIM_DIR"
-      KSM_KEYBOX="$TEESIM_KEYBOX"
+      KSM_KEYBOX=$(_teesim_keybox_path)
       KSM_TARGETS="$TEESIM_CONFIG"
       KSM_CONFIG="$TEESIM_CONFIG"
       KSM_FORMAT="json"
@@ -473,7 +473,7 @@ ksm_install_keybox() {
       else
         mv "$_kik_src" "$KSM_KEYBOX" || { unset _kik_src _kik_mode; return 1; }
       fi
-      _teesim_ensure_keybox_field "$TEESIM_CONFIG" || {
+      _teesim_set_keybox "$TEESIM_CONFIG" "${KSM_KEYBOX##*/}" || {
         unset _kik_src _kik_mode
         return 1
       }

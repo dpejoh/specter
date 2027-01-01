@@ -137,6 +137,7 @@
   "sp_invalid_omk": "استخدم auto أو latest أو YYYY-MM-DD",
   "sp_helper_omk": "auto أو latest أو YYYY-MM-DD",
   "sp_helper_date": "استخدم YYYY-MM-DD.",
+  "sp_helper_teesim": "استخدم YYYY-MM-DD أو YYYY-MM أو إحدى القيم أدناه.",
   "sp_auto": "تلقائي",
   "sp_latest": "الأحدث",
   "sp_use_device": "استخدام تاريخ الجهاز",

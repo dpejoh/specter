@@ -137,6 +137,7 @@
   "sp_invalid_omk": "Automatikus, legfrissebb, vagy ÉÉÉÉ-HH-NN",
   "sp_helper_omk": "Automatikus, legfrissebb, vagy ÉÉÉÉ-HH-NN",
   "sp_helper_date": "Használja a YYYY-MM-DD formátumot.",
+  "sp_helper_teesim": "Használja a YYYY-MM-DD vagy YYYY-MM formátumot, vagy az alábbi értékek egyikét.",
   "sp_auto": "Automatikus",
   "sp_latest": "Legfrissebb",
   "sp_use_device": "Eszköz dátumának használata",

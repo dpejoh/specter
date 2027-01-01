@@ -137,6 +137,7 @@
   "sp_invalid_omk": "使用 auto、latest 或 YYYY-MM-DD",
   "sp_helper_omk": "auto、latest 或 YYYY-MM-DD",
   "sp_helper_date": "使用 YYYY-MM-DD。",
+  "sp_helper_teesim": "使用 YYYY-MM-DD、YYYY-MM 或下方的某个值。",
   "sp_auto": "自动",
   "sp_latest": "最新",
   "sp_use_device": "使用设备日期",

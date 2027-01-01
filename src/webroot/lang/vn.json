@@ -137,6 +137,7 @@
   "sp_invalid_omk": "Dùng auto, latest, hoặc YYYY-MM-DD",
   "sp_helper_omk": "auto, latest, hoặc YYYY-MM-DD",
   "sp_helper_date": "Dùng YYYY-MM-DD.",
+  "sp_helper_teesim": "Dùng YYYY-MM-DD, YYYY-MM hoặc một trong các giá trị bên dưới.",
   "sp_auto": "Tự động",
   "sp_latest": "Mới nhất",
   "sp_use_device": "Dùng ngày của thiết bị",

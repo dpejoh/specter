@@ -329,7 +329,7 @@ ksm_set_mode patch
 assert_eq "teesim: mode on default" "patch" "$(ksm_get_mode)"
 assert_not_contains "teesim: no specter profile" "$(cat "$TEESIM_CONFIG")" '"specter"'
 _before_set=$(ksm_get_security_patch) || _before_set=""
-assert_eq "teesim: sentinel boot not a date" "" "$_before_set"
+assert_eq "teesim: date template read" "YYYY-MM-05" "$_before_set"
 ksm_set_security_patch "2026-03-05"
 assert_eq "teesim: patch on default" "2026-03-05" "$(ksm_get_security_patch)"
 printf 'android\ncom.google.android.gms!\ncom.new.app\n' > "$TEST_ROOT/staging_teesim.txt"

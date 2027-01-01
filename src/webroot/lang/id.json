@@ -137,6 +137,7 @@
   "sp_invalid_omk": "Gunakan auto, latest, atau YYYY-MM-DD",
   "sp_helper_omk": "auto, latest, atau YYYY-MM-DD",
   "sp_helper_date": "Gunakan YYYY-MM-DD.",
+  "sp_helper_teesim": "Gunakan YYYY-MM-DD, YYYY-MM, atau salah satu nilai di bawah.",
   "sp_auto": "Otomatis",
   "sp_latest": "Terbaru",
   "sp_use_device": "Gunakan tanggal perangkat",

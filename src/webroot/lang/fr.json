@@ -142,6 +142,7 @@
   "sp_invalid_omk": "Doit être auto, latest (la plus récente), ou AAAA-MM-JJ",
   "sp_helper_omk": "auto, latest (la plus récente), ou AAAA-MM-JJ",
   "sp_helper_date": "Utiliser le format AAAA-MM-JJ",
+  "sp_helper_teesim": "Utiliser YYYY-MM-DD, YYYY-MM ou une des valeurs ci-dessous.",
   "sp_auto": "Auto",
   "sp_latest": "Latest",
   "sp_use_device": "Utiliser la date de l'appareil",

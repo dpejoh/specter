@@ -142,6 +142,7 @@
   "sp_invalid_omk": "Use auto, latest, or YYYY-MM-DD",
   "sp_helper_omk": "auto, latest, or YYYY-MM-DD",
   "sp_helper_date": "Use YYYY-MM-DD.",
+  "sp_helper_teesim": "Use YYYY-MM-DD, YYYY-MM, or one of the values below.",
   "sp_auto": "Auto",
   "sp_latest": "Latest",
   "sp_use_device": "Use device date",
