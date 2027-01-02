@@ -17,7 +17,7 @@
 #   X <key> <v>   unknown field, v already JSON-encoded (string/number/bool)
 #                 — round-tripped verbatim so newer config.json schemas
 #                 (e.g. autoIncludeNewApps) survive Specter edits
-#   T <key> <v>   unknown top-level field, same verbatim encoding
+#   T <key> TAB <v>  unknown top-level field, key and value JSON-encoded
 #
 # Invariants:
 #   - _teesim_to_ir    config.json → IR; tokenizer drops comments/whitespace
@@ -40,10 +40,13 @@ _teesim_to_ir() {
       close(ARGV[1])
       ARGV[1] = ""
       n = split_json(raw, tok)
-      i = 1
-      while (i <= n) {
-        if (tok[i] == "\"profiles\"" && tok[i+1] == ":") {
-          i += 2
+      if (tok[1] != "{") exit 1
+      i = 2
+      while (i <= n && tok[i] != "}") {
+        if (tok[i] !~ /^"/ || tok[i+1] != ":") { i++; continue }
+        key = tok[i]
+        i += 2
+        if (key == "\"profiles\"") {
           if (tok[i] != "{") { i++; continue }
           i++
           while (i <= n && tok[i] != "}") {
@@ -58,18 +61,16 @@ _teesim_to_ir() {
             }
             i++
           }
-          break
-        }
-        if (tok[i] ~ /^"/ && tok[i] != "\"version\"") {
-          tk = unquote(tok[i]); i++
-          if (tok[i] == ":") i++
-          if (tok[i] ~ /^"/) print "T " tk " " json_quote(unquote(tok[i]))
-          else if (tok[i] == "{" || tok[i] == "[") i = skip_value(i, tok, n)
-          else print "T " tk " " tok[i]
           i++
-          continue
+        } else {
+          start = i
+          i = skip_value(i, tok, n)
+          if (key != "\"version\"") {
+            value = ""
+            for (j = start; j < i; j++) value = value tok[j]
+            print "T " key "\t" value
+          }
         }
-        i++
       }
     }
 
@@ -244,13 +245,11 @@ _teesim_from_ir() {
     }
     /^T / {
       rest = substr($0, 3)
-      sp = index(rest, " ")
-      if (sp == 0) next
-      field = substr(rest, 1, sp - 1)
-      val = substr(rest, sp + 1)
+      sep = index(rest, "\t")
+      if (sep == 0) next
       nt++
-      tkey[nt] = field
-      tval[field] = val
+      tkey[nt] = substr(rest, 1, sep - 1)
+      tval[nt] = substr(rest, sep + 1)
       next
     }
     END {
@@ -264,7 +263,7 @@ _teesim_from_ir() {
       print "{"
       print "  \"version\": 1,"
       for (t = 1; t <= nt; t++) {
-        printf "  \"%s\": %s,\n", tkey[t], tval[tkey[t]]
+        printf "  %s: %s,\n", tkey[t], tval[t]
       }
       print "  \"profiles\": {"
       for (p = 1; p <= nkeep; p++) {

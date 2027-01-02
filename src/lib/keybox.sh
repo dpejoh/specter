@@ -124,7 +124,15 @@ decode_keybox_blob() {
   decode_substitution "$_dkb_in" "$_dkb_tmp" 2>/dev/null || { rm -f "$_dkb_tmp"; return 1; }
   base64 -d < "$_dkb_tmp" > "$_dkb_out" 2>/dev/null || { rm -f "$_dkb_tmp"; return 1; }
   rm -f "$_dkb_tmp"
+  if ! keybox_size_allowed "$_dkb_out"; then
+    rm -f "$_dkb_out"
+    return 1
+  fi
   unset _dkb_in _dkb_out _dkb_tmp _dkb_tmp_dir
+}
+
+keybox_size_allowed() {
+  [ "$(_dl_stat "$1")" -le "$KEYBOX_XML_MAX_BYTES" ] 2>/dev/null
 }
 
 # shellcheck disable=SC3057,SC3052
@@ -217,7 +225,7 @@ keybox_catalog() {
   _kc_json=""
   for _kc_url in "$CATALOG_URL" "$CATALOG_URL_FALLBACK"; do
     [ -n "$_kc_url" ] || continue
-    _kc_try=$(download "$_kc_url") || _kc_try=""
+    _kc_try=$(download "$_kc_url" "" "" "$KEYBOX_CATALOG_MAX_BYTES") || _kc_try=""
     case "$_kc_try" in
       *'"entries"'*) _kc_json="$_kc_try"; break ;;
     esac
@@ -270,7 +278,7 @@ _google_revocation_cache_file() {
     fi
   fi
   if [ -z "$_grc_file" ]; then
-    _grc_resp=$(download "$GOOGLE_REVOCATION_URL") || _grc_resp=""
+    _grc_resp=$(download "$GOOGLE_REVOCATION_URL" "" "" "$KEYBOX_REVOCATION_MAX_BYTES") || _grc_resp=""
     if [ -n "$_grc_resp" ]; then
       ensure_dir "$SPECTER_DIR/cache"
       cat > "$_grc_cache" <<EOF

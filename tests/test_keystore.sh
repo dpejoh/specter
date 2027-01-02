@@ -341,7 +341,8 @@ cat > "$TEESIM_CONFIG" << 'EOF'
   "version": 1,
   "profiles": {
     "default": {
-      "keybox": "keybox.xml",
+      "keybox": "previous.xml",
+      "keyboxStrongBox": "separate.xml",
       "mode": "generation",
       "patchLevel": { "system": "today", "vendor": "YYYY-MM-05", "boot": "YYYY-MM-05" },
       "osVersion": "",
@@ -350,10 +351,19 @@ cat > "$TEESIM_CONFIG" << 'EOF'
       "serial": "", "imei": "", "meid": "", "imei2": "",
       "apps": ["com.google.android.gms", "com.android.vending"]
     }
-  }
+  },
+  "strongBox": { "forceBroken": true },
+  "future settings": [{"label":"brackets [ ] and braces { }"}]
 }
 EOF
 detect_keystore_manager
+printf '<AndroidAttestation/>\n' > "$TEST_ROOT/teesim_kb.xml"
+ksm_install_keybox "$TEST_ROOT/teesim_kb.xml" copy
+_cfg=$(cat "$TEESIM_CONFIG")
+assert_contains "teesim: keybox install keeps forced-broken StrongBox" "$_cfg" '"strongBox": {"forceBroken":true}'
+assert_contains "teesim: keybox install keeps future top-level arrays" "$_cfg" '"future settings": [{"label":"brackets [ ] and braces { }"}]'
+assert_contains "teesim: separate StrongBox keybox kept" "$_cfg" '"keyboxStrongBox": "separate.xml"'
+assert_contains "teesim: default keybox updated" "$_cfg" '"keybox": "keybox.xml"'
 ksm_set_mode patch
 assert_eq "teesim: mode on default" "patch" "$(ksm_get_mode)"
 assert_not_contains "teesim: no specter profile" "$(cat "$TEESIM_CONFIG")" '"specter"'
@@ -368,6 +378,7 @@ assert_contains "teesim: only default profile" "$_cfg" '"default"'
 assert_not_contains "teesim: still no specter" "$_cfg" '"specter"'
 assert_contains "teesim: mode preserved" "$_cfg" '"mode": "patch"'
 assert_contains "teesim: brand preserved" "$_cfg" '"brand": "google"'
+assert_contains "teesim: targeting changes keep StrongBox settings" "$_cfg" '"strongBox": {"forceBroken":true}'
 assert_contains "teesim: new.app on default" "$(ksm_read_targets)" "com.new.app"
 assert_contains "teesim: gms on default" "$(ksm_read_targets)" "com.google.android.gms"
 assert_not_contains "teesim: vending removed" "$(ksm_read_targets)" "com.android.vending"

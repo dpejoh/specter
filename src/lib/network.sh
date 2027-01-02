@@ -8,75 +8,88 @@ _dl_show_error() {
     : > "$1"
 }
 
-download() {
-    _dl_url="$1" _dl_output="$2" _dl_sha256="$3" _dl_oldpath="$PATH"
+# Limit bytes written even when the server omits Content-Length. Shells use
+# 512- or 1024-byte units, so check the exact byte count after the transfer.
+_dl_transfer() (
+    if [ -n "$_dl_limit" ]; then
+        ulimit -f "$(( (_dl_limit + 511) / 512 ))" || exit 1
+    fi
+    "$@"
+)
+
+_dl_accept() {
+    [ -s "$_dl_file" ] || return 1
+    [ -z "$_dl_limit" ] && return 0
+    _dl_size=$(_dl_stat "$_dl_file")
+    if [ "$_dl_size" -le "$_dl_limit" ] 2>/dev/null; then
+        return 0
+    fi
+    log_e "NET" "Response exceeds the $_dl_limit-byte limit"
+    return 1
+}
+
+_dl_time_left() {
+    _dl_seconds=30
+    [ -n "$_dl_limit" ] && _dl_seconds=10
+    [ -z "${KEYBOX_DOWNLOAD_DEADLINE:-}" ] && return 0
+    _dl_remaining=$((KEYBOX_DOWNLOAD_DEADLINE - $(date +%s)))
+    [ "$_dl_remaining" -gt 0 ] || return 1
+    [ "$_dl_remaining" -ge "$_dl_seconds" ] || _dl_seconds=$_dl_remaining
+}
+
+# Optional fourth argument limits the response size in bytes.
+download() (
+    _dl_url="$1" _dl_output="${2:-}" _dl_sha256="${3:-}" _dl_limit="${4:-}"
     PATH="/data/adb/ap/bin:/data/adb/ksu/bin:/data/adb/magisk:/data/data/com.termux/files/usr/bin:$PATH"
-    _dl_tmp="" _dl_code=1 _dl_try=0 _dl_ua="Specter/1.0"
+    _dl_ua="Specter/1.0"
     _dl_tmp_dir="${SPECTER_DIR:-/data/adb/specter}/tmp"
-    mkdir -p "$_dl_tmp_dir" 2>/dev/null || true
-    chmod 700 "$_dl_tmp_dir" 2>/dev/null || true
-    _dl_err="$_dl_tmp_dir/.dl_err_$$"
-    _dl_https=0 _dl_nocurl=0
-    case "$_dl_url" in https://*) _dl_https=1 ;; esac
+    mkdir -p "$_dl_tmp_dir" 2>/dev/null && chmod 700 "$_dl_tmp_dir" 2>/dev/null || exit 1
+    _dl_tmp=$(mktemp -d "$_dl_tmp_dir/.specter_dl.XXXXXX") || exit 1
+    trap 'rm -rf "$_dl_tmp"' EXIT
+    _dl_file="$_dl_tmp/body" _dl_err="$_dl_tmp/error"
+    _dl_proto=""
+    case "$_dl_url" in https://*) _dl_proto="=https" ;; esac
 
     log_d "NET" "Downloading $_dl_url"
-
-    if [ -z "$_dl_output" ]; then
-        _dl_tmp=$(mktemp "$_dl_tmp_dir/.specter_dl.XXXXXX" 2>/dev/null || echo "$_dl_tmp_dir/.specter_dl_${$}_$(date +%s 2>/dev/null || busybox date +%s)")
-        _dl_output="$_dl_tmp"
-    fi
-
     for _dl_try in 1 2 3; do
-        if command -v curl >/dev/null 2>&1 && curl --version >/dev/null 2>&1; then
-            _dl_proto=""
-            case "$_dl_url" in https://*) _dl_proto="=https" ;; esac
-            if curl --connect-timeout 10 -fLs ${_dl_proto:+--proto-redir} ${_dl_proto:+"$_dl_proto"} -o "$_dl_output" -A "$_dl_ua" "$_dl_url" 2>"$_dl_err"; then
-                [ -s "$_dl_output" ] && { _dl_code=0; break; }
-            else
-                _dl_show_error "$_dl_err" "curl"
+        _dl_time_left || break
+        : > "$_dl_file"
+        if command -v curl >/dev/null 2>&1; then
+            if _dl_transfer curl --connect-timeout 10 --max-time "$_dl_seconds" -fLs ${_dl_proto:+--proto-redir} ${_dl_proto:+"$_dl_proto"} -o "$_dl_file" -A "$_dl_ua" -- "$_dl_url" 2>"$_dl_err" && _dl_accept; then
+                break
             fi
-        elif [ "$_dl_https" = "1" ] && [ "$_dl_nocurl" = "0" ]; then
-            printf '[NET] curl not found; falling back to BusyBox wget for HTTPS: %s\n' "$_dl_url" >&2
-            _dl_nocurl=1
+            _dl_show_error "$_dl_err" "curl"
         fi
-        # BusyBox wget is the only HTTPS client guaranteed on-device: Android
-        # images do not ship curl.
-        if busybox wget -T 10 -qO "$_dl_output" -U "$_dl_ua" "$_dl_url" 2>"$_dl_err"; then
-            [ -s "$_dl_output" ] && { _dl_code=0; break; }
-        else
-            _dl_show_error "$_dl_err" "busybox wget"
+
+        : > "$_dl_file"
+        _dl_time_left || break
+        if _dl_transfer busybox timeout -s KILL "$_dl_seconds" busybox wget -T 10 -qO "$_dl_file" -U "$_dl_ua" -- "$_dl_url" 2>"$_dl_err" && _dl_accept; then
+            break
         fi
-        sleep 1
+        _dl_show_error "$_dl_err" "busybox wget"
+        : > "$_dl_file"
+        [ "$_dl_try" -eq 3 ] || sleep 1
     done
 
-    if [ "$_dl_code" -eq 0 ]; then
-        log_d "NET" "Downloaded ($(_dl_stat "$_dl_output" 2>/dev/null || echo '?')) bytes"
-        if [ -n "$_dl_sha256" ]; then
-            _dl_sum=$(sha256sum "$_dl_output" 2>/dev/null | cut -d' ' -f1)
-            if [ "$_dl_sum" != "$_dl_sha256" ]; then
-                log_e "NET" "SHA256 mismatch for $_dl_url"
-                rm -f "$_dl_output" "$_dl_err"
-                PATH="$_dl_oldpath"
-                unset _dl_url _dl_output _dl_sha256 _dl_oldpath _dl_tmp _dl_code _dl_try _dl_sum _dl_ua _dl_err _dl_https _dl_nocurl _dl_tmp_dir
-                return 1
-            fi
-            log_d "NET" "SHA256 verified"
+    if ! _dl_accept; then
+        log_w "NET" "Download failed: $_dl_url"
+        exit 1
+    fi
+    log_d "NET" "Downloaded ($(_dl_stat "$_dl_file")) bytes"
+    if [ -n "$_dl_sha256" ]; then
+        _dl_sum=$(sha256sum "$_dl_file" 2>/dev/null | cut -d' ' -f1)
+        if [ "$_dl_sum" != "$_dl_sha256" ]; then
+            log_e "NET" "SHA256 mismatch for $_dl_url"
+            exit 1
         fi
+        log_d "NET" "SHA256 verified"
+    fi
+    if [ -n "$_dl_output" ]; then
+        cat "$_dl_file" > "$_dl_output"
     else
-        log_w "NET" "Download failed after 3 attempts: $_dl_url"
+        cat "$_dl_file"
     fi
-
-    if [ -n "$_dl_tmp" ]; then
-        [ "$_dl_code" -eq 0 ] && { cat "$_dl_tmp" 2>/dev/null || busybox cat "$_dl_tmp"; }
-        rm -f "$_dl_tmp"
-    fi
-
-    rm -f "$_dl_err"
-    PATH="$_dl_oldpath"
-    _dl_rc=$_dl_code
-    unset _dl_url _dl_output _dl_sha256 _dl_oldpath _dl_tmp _dl_code _dl_try _dl_sum _dl_ua _dl_proto _dl_err _dl_https _dl_nocurl _dl_tmp_dir
-    return $_dl_rc
-}
+)
 
 _dl_stat() { stat -c%s "$1" 2>/dev/null || wc -c < "$1" 2>/dev/null || echo "?"; }
 
@@ -86,11 +99,11 @@ check_network() {
 
     ping -c1 -W2 "1.1.1.1" >/dev/null 2>&1 && PATH="$_cn_oldpath" && unset _cn_oldpath && return 0
 
-    if busybox wget -T 5 -qO /dev/null "https://clients3.google.com/generate_204" 2>/dev/null; then
+    if busybox timeout -s KILL 5 busybox wget -T 5 -qO /dev/null "https://clients3.google.com/generate_204" 2>/dev/null; then
         PATH="$_cn_oldpath"; unset _cn_oldpath; return 0
     fi
-    if command -v curl >/dev/null 2>&1 && curl --version >/dev/null 2>&1; then
-        curl --connect-timeout 5 -sI "https://clients3.google.com/generate_204" >/dev/null 2>&1 && PATH="$_cn_oldpath" && unset _cn_oldpath && return 0
+    if command -v curl >/dev/null 2>&1; then
+        curl --connect-timeout 5 --max-time 5 -sI "https://clients3.google.com/generate_204" >/dev/null 2>&1 && PATH="$_cn_oldpath" && unset _cn_oldpath && return 0
     fi
 
     PATH="$_cn_oldpath"
